@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "HardwareProbe.h"
 
 #include <fcntl.h>
@@ -57,10 +58,10 @@ QString HardwareProbe::report() const
     };
     check(kvm, "KVM");
     check(qemu, "QEMU " + version + " + SDL");
-    check(virgl, "Dispositivo VirGL");
-    check(venus, "Opção Venus");
-    check(egl, "EGL no host");
-    check(vulkan, "Vulkan no host");
+    check(virgl, QCoreApplication::translate("Emulator", "VirGL device"));
+    check(venus, QCoreApplication::translate("Emulator", "Venus support"));
+    check(egl, QCoreApplication::translate("Emulator", "Host EGL"));
+    check(vulkan, QCoreApplication::translate("Emulator", "Host Vulkan"));
     check(adb, "ADB");
     if (!gpu.isEmpty())
         lines << gpu;

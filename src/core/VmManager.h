@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include "HardwareProbe.h"
 #include "QemuLauncher.h"
 #include "QmpClient.h"
@@ -11,6 +12,8 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QWindow>
+#include <QQueue>
+#include <QDateTime>
 #include <memory>
 
 class VmManager : public QObject {
@@ -22,12 +25,16 @@ class VmManager : public QObject {
     Q_PROPERTY(bool controlled READ controlled NOTIFY changed)
     Q_PROPERTY(bool venus READ venus NOTIFY changed)
     Q_PROPERTY(QWindow* display READ display NOTIFY changed)
+    Q_PROPERTY(bool paused READ paused NOTIFY changed)
+    Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(qint64 started READ started NOTIFY changed)
+    Q_PROPERTY(QString preview READ preview NOTIFY previewChanged)
     Q_PROPERTY(QString log READ log NOTIFY logChanged)
 public:
-    explicit VmManager(bool embed);
+    VmManager();
     ~VmManager() override;
 
-    QString report() const { return detected ? host.report() : "Verificando o host…"; }
+    QString report() const { return detected ? host.report() : QCoreApplication::translate("Emulator", "Checking your computer…"); }
     QString state() const { return label; }
     bool available() const { return detected && host.kvm && host.qemu && host.virgl; }
     bool busy() const { return active; }
@@ -36,7 +43,19 @@ public:
     QWindow *display() const { return window; }
     QString log() const { return output; }
 
-    Q_INVOKABLE void start(const QUrl &iso, bool useVenus, int ram, int cores);
+    bool paused() const { return frozen; }
+    bool ready() const { return android; }
+    qint64 started() const { return startTime; }
+    QString preview() const { return frame; }
+    Q_INVOKABLE void start(const QVariantMap &settings);
+    Q_INVOKABLE bool physicalKey(int scanCode, bool down) {
+        return window && connected && !frozen && !stopping && qmp.keyboard(scanCode, down);
+    }
+    Q_INVOKABLE void releaseKeys() { qmp.releaseKeys(); }
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE void capture(bool save = false);
+    Q_INVOKABLE void sendKey(int code);
+    Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void reset();
     Q_INVOKABLE void powerdown();
     Q_INVOKABLE void stop();
@@ -44,6 +63,8 @@ public:
 signals:
     void changed();
     void logChanged();
+    void previewChanged();
+    void notice(const QString &message);
     void probed();
     void booted(bool accelerated, qint64 milliseconds);
     void stopped();
@@ -55,6 +76,8 @@ private:
     void startAdb();
     void checkGuest();
     void attach();
+    void enqueue(const QStringList &args);
+    void dispatch();
 
     HardwareProbe host;
     QFutureWatcher<HardwareProbe> probe;
@@ -68,9 +91,19 @@ private:
     QElapsedTimer elapsed;
     QPointer<QWindow> window;
     QString output;
-    QString label = "Aguardando";
+    QString label = QCoreApplication::translate("Emulator", "Waiting");
     bool adbUsed = false;
-    const bool embed;
+    bool embed = false;
+    bool frozen = false;
+    bool android = false;
+    qint64 startTime = 0;
+    QString frame;
+    QSize screenSize;
+    QProcess input, camera;
+    QTimer inputTimeout, cameraTimeout;
+    QQueue<QStringList> inputs;
+    bool saving = false;
+    QVariantMap pending;
     bool detected = false;
     bool active = false;
     bool connected = false;

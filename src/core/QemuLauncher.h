@@ -9,6 +9,10 @@ struct QemuLauncher {
     int memoryMb = 4096;
     int cores = 4;
 
+    QString resolution = "1280x720";
+    bool internet = true;
+    QString diskDir;
+
     QString prepare() const;
     QStringList arguments() const;
     QString qmpPath() const { return runtime + "/qmp.sock"; }

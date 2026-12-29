@@ -1,6 +1,8 @@
+#include <QCoreApplication>
 #include "QmpClient.h"
 
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 
 QmpClient::QmpClient()
@@ -9,7 +11,7 @@ QmpClient::QmpClient()
     connect(&retry, &QTimer::timeout, this, [this] {
         if (++attempts > 50) {
             close();
-            emit failed("Tempo esgotado ao conectar ao QMP.");
+            emit failed(QCoreApplication::translate("Emulator", "Timed out connecting to QMP."));
         } else if (socket.state() == QLocalSocket::UnconnectedState) {
             socket.connectToServer(path);
         }
@@ -17,7 +19,7 @@ QmpClient::QmpClient()
     connect(&socket, &QLocalSocket::readyRead, this, &QmpClient::readMessages);
     connect(&socket, &QLocalSocket::disconnected, this, [this] {
         if (!path.isEmpty())
-            emit failed("QMP desconectado.");
+            emit failed(QCoreApplication::translate("Emulator", "QMP disconnected."));
     });
 }
 
@@ -31,9 +33,52 @@ void QmpClient::open(const QString &name)
 
 void QmpClient::close()
 {
+    held.clear();
     path.clear();
     retry.stop();
     socket.abort();
+}
+
+// XKB evdev keycodes are offset by 8. The first block shares PC set 1
+// scan codes. Use QEMU names for the extended keys (including right Ctrl).
+bool QmpClient::keyboard(int nativeScanCode, bool down)
+{
+    if (socket.state() != QLocalSocket::ConnectedState)
+        return false;
+    const int code = nativeScanCode - 8;
+    static const QHash<int, QString> extended{
+        {96,"kp_enter"}, {97,"ctrl_r"}, {98,"kp_divide"}, {99,"print"}, {100,"alt_r"},
+        {102,"home"}, {103,"up"}, {104,"pgup"}, {105,"left"}, {106,"right"},
+        {107,"end"}, {108,"down"}, {109,"pgdn"}, {110,"insert"}, {111,"delete"},
+        {113,"audiomute"}, {114,"volumedown"}, {115,"volumeup"}, {119,"pause"},
+        {125,"meta_l"}, {126,"meta_r"}, {127,"compose"}
+    };
+    QJsonObject key;
+    if ((code >= 1 && code <= 83) || (code >= 86 && code <= 88))
+        key = {{"type","number"}, {"data",code}};
+    else if (extended.contains(code))
+        key = {{"type","qcode"}, {"data",extended.value(code)}};
+    else
+        return false;
+    if (held.contains(nativeScanCode) == down)
+        return down;
+    if (down)
+        held.insert(nativeScanCode);
+    else
+        held.remove(nativeScanCode);
+    const QJsonObject event{{"type","key"}, {"data",QJsonObject{{"key",key},{"down",down}}}};
+    const QJsonObject request{{"execute","input-send-event"},
+        {"arguments",QJsonObject{{"events",QJsonArray{event}}}}};
+    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + "\r\n");
+    return true;
+}
+
+void QmpClient::releaseKeys()
+{
+    const auto keys = held;
+    for (int code : keys)
+        keyboard(code, false);
+    held.clear();
 }
 
 void QmpClient::execute(const QString &command)
