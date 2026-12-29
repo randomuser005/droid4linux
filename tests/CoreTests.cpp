@@ -105,6 +105,8 @@ private slots:
         QCOMPARE(args.count("-nic"), 1);
         QVERIFY(!args.join(' ').contains("venus=on"));
         QVERIFY(!args.contains("-drive"));
+        QVERIFY(args.contains("virtio-mouse-pci"));
+        QVERIFY(args.contains("virtio-tablet-pci"));
         QVERIFY(args.contains("ich9-intel-hda"));
         QVERIFY(args.contains("hda-output,audiodev=audio0"));
         vm.internet = false;

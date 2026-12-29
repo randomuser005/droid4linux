@@ -60,7 +60,7 @@ QStringList QemuLauncher::arguments() const
         "-nodefaults", "-device", gpu, "-display", "sdl,gl=on",
         "-audiodev", "sdl,id=audio0", "-device", "ich9-intel-hda",
         "-device", "hda-output,audiodev=audio0",
-        "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
+        "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci", "-device", "virtio-tablet-pci",
         "-nic", QString("user,model=virtio-net-pci,restrict=%1,hostfwd=unix:").arg(internet ? "off" : "on") + runtime + "/adb.sock-:5555",
         "-kernel", boot + "/kernel", "-initrd", boot + "/initrd.img",
         "-qmp", "unix:" + qmpPath() + ",server=on,wait=off"

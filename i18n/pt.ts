@@ -915,5 +915,33 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <source>file</source>
         <translation>arquivo</translation>
     </message>
+    <message>
+        <source>Mouse captured. Press Right Ctrl + Right Shift to release.</source>
+        <translation>Mouse capturado. Pressione Ctrl direito + Shift direito para soltar.</translation>
+    </message>
+    <message>
+        <source>Could not capture the mouse. Focus the player and try again.</source>
+        <translation>Não foi possível capturar o mouse. Ative a janela do Android e tente de novo.</translation>
+    </message>
+    <message>
+        <source>Force stop Android? You may lose unsaved changes.</source>
+        <translation>Forçar o desligamento do Android? Alterações não salvas podem ser perdidas.</translation>
+    </message>
+    <message>
+        <source>Force stop</source>
+        <translation>Forçar desligamento</translation>
+    </message>
+    <message>
+        <source>Pin sidebar</source>
+        <translation>Fixar barra lateral</translation>
+    </message>
+    <message>
+        <source>Float sidebar and hide until the pointer reaches the right edge</source>
+        <translation>Barra flutuante. Mova o mouse até a borda direita para mostrar os atalhos.</translation>
+    </message>
+    <message>
+        <source>Capture mouse (Ctrl+Shift+M). Release with Right Ctrl + Right Shift.</source>
+        <translation>Capturar mouse (Ctrl+Shift+M). Solte com Ctrl direito + Shift direito.</translation>
+    </message>
 </context>
 </TS>

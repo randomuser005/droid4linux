@@ -2,6 +2,7 @@
 
 #include <QGuiApplication>
 #include <xcb/xcb.h>
+#include <xcb/shape.h>
 #include <memory>
 
 namespace {
@@ -51,6 +52,10 @@ QWindow *embed(xcb_connection_t *c, xcb_window_t id)
         delete child;
         return nullptr;
     }
+    // Leave pointer focus with the Qt player even when the Android screen
+    // is clicked. The player routes both pointer and keyboard through QMP.
+    xcb_shape_rectangles(c, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT,
+                         XCB_CLIP_ORDERING_UNSORTED, parent, 0, 0, 0, nullptr);
     child->setParent(viewport);
     const auto fit = [viewport, child] {
         if (!viewport->size().isEmpty())

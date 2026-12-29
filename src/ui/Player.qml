@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 
 ApplicationWindow {
     id: player
@@ -11,7 +12,38 @@ ApplicationWindow {
         : (manager.rows.find(m => m.id === profileId) || manager.liveProfiles[profileId] || ({}))
     readonly property bool local: profileId === "temporary" || !!machine.liveOnly
     property bool mapping: false
-    property bool collapsed: false
+    property bool powerRequested: false
+    property bool revealed: false
+    readonly property var controls: session.controls
+    Settings {
+        id: preferences
+        category: "Player"
+        property bool floating: false
+    }
+    readonly property bool floating: preferences.floating
+    Component.onCompleted: controls.bind(player)
+    Binding {
+        target: player.controls
+        property: "enabled"
+        value: player.visible && !player.asking && !player.showLog &&
+               player.session.controlled && !player.session.paused &&
+               (!!player.session.display || player.mapping || player.ready)
+    }
+    function requestShutdown() {
+        if (powerRequested) {
+            asking = true
+            return
+        }
+        mapping = false
+        showLog = false
+        powerRequested = true
+        session.powerdown()
+    }
+    function toggleCapture() {
+        if (controls.captured) controls.release()
+        else if (controls.grab()) notify(qsTranslate("Emulator", "Mouse captured. Press Right Ctrl + Right Shift to release."))
+        else notify(qsTranslate("Emulator", "Could not capture the mouse. Focus the player and try again."))
+    }
     property bool showLog: false
     property bool ending: false
     property bool asking: false
@@ -58,6 +90,7 @@ ApplicationWindow {
     function notify(text) { toast.text = text; toastTimer.restart() }
     function toggleMapping() {
         if (!ready || !session.preview) return
+        controls.release()
         mapping = !mapping
         tapX = -1
         if (mapping) {
@@ -70,7 +103,10 @@ ApplicationWindow {
             const updated = localKeys.filter(k => k.key !== key)
             if (label) updated.push({key: key, label: label, x: x, y: y})
             localKeys = updated
-        } else manager.store.mapKey(profileId, key, label, x, y)
+        } else if (!manager.store.mapKey(profileId, key, label, x, y)) {
+            notify(manager.store.error)
+            return
+        }
         tapX = -1
         keyboard.forceActiveFocus()
     }
@@ -99,19 +135,22 @@ ApplicationWindow {
         else asking = true
     }
     onActiveChanged: {
-        if (!active && session) session.releaseKeys()
+        if (!active && session) controls.release()
         else if (active) keyboard.forceActiveFocus()
     }
-    onMappingChanged: if (mapping) session.releaseKeys()
-    onShowLogChanged: if (showLog) session.releaseKeys()
-    onAskingChanged: if (asking) session.releaseKeys()
+    onMappingChanged: if (mapping) controls.release()
+    onShowLogChanged: if (showLog) controls.release()
+    onAskingChanged: if (asking) controls.release()
     onVisibleChanged: if (visible) keyboard.forceActiveFocus()
     Connections {
         target: player.session
         function onNotice(message) { player.notify(message) }
         function onStopped() {
             player.mapping = false
-            if (player.ending || player.manager.visible) {
+            const requested = player.powerRequested
+            player.powerRequested = false
+            player.asking = false
+            if (requested || player.ending || player.manager.visible) {
                 player.finish()
             } else {
                 player.showLog = true
@@ -119,10 +158,49 @@ ApplicationWindow {
         }
         function onChanged() {
             if (!player.session.ready) player.mapping = false
+            if (!player.session.ready && player.session.busy) player.powerRequested = false
             if (player.session.busy) player.showLog = false
         }
     }
+    Connections {
+        target: player.controls
+        function onPressed(key, modifiers, scan) {
+            if (key === Qt.Key_Escape) {
+                if (player.controls.captured) player.controls.release()
+                else if (player.mapping && player.tapX >= 0) player.tapX = -1
+                else if (player.mapping) player.toggleMapping()
+                else if (player.full) player.showNormal()
+                else player.session.sendKey(4)
+                return
+            }
+            if (player.mapping) {
+                if (player.tapX >= 0 && ((key >= Qt.Key_0 && key <= Qt.Key_9)
+                        || (key >= Qt.Key_A && key <= Qt.Key_Z)
+                        || (key >= Qt.Key_Left && key <= Qt.Key_Down) || key === Qt.Key_Space))
+                    player.assign(key, player.manager.hub.keyName(key), player.tapX, player.tapY)
+                return
+            }
+            const modified = modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            const binding = !modified && player.keys.find(item => Number(item.key) === key)
+            if (binding && player.session.display)
+                player.controls.mapped(scan, binding.x, binding.y)
+            else if (binding)
+                player.session.tap(binding.x, binding.y)
+            else if (player.session.display)
+                player.controls.key(scan, true)
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: player.asking
+        onActivated: { player.asking = false; player.powerRequested = false }
+    }
     Shortcut { sequence: "F11"; onActivated: player.toggleFull() }
+    Shortcut {
+        sequence: "Ctrl+Shift+M"
+        enabled: !!player.session.display && !player.mapping && !player.showLog && !player.asking
+        onActivated: player.toggleCapture()
+    }
     Shortcut { sequence: "Ctrl+K"; onActivated: player.toggleMapping() }
     Shortcut { sequence: "Ctrl+Shift+S"; onActivated: player.session.capture(true) }
     component QuickTool: ActionButton {
@@ -151,11 +229,11 @@ ApplicationWindow {
                 anchors.fill: parent; anchors.leftMargin: 13; anchors.rightMargin: 10
                 Label {
                     Layout.fillWidth: true; wrapMode: Text.Wrap
-                    text: player.asking ? qsTranslate("Emulator", "Stop now? You may lose unsaved changes.") :
+                    text: player.asking ? qsTranslate("Emulator", "Force stop Android? You may lose unsaved changes.") :
                           toastTimer.running ? toast.text : player.tapX < 0 ? qsTranslate("Emulator", "Click a point and press a key. Click a marker to remove it.") : qsTranslate("Emulator", "Press a letter, number or arrow key to save. Esc cancels.")
                 }
-                ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Cancel"); onClicked: player.asking = false }
-                ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Stop"); onClicked: player.stop() }
+                ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Cancel"); onClicked: { player.asking = false; player.powerRequested = false } }
+                ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Force stop"); danger: true; onClicked: player.stop() }
                 ActionButton { visible: !player.asking && player.mapping; text: qsTranslate("Emulator", "Done"); primary: true; onClicked: player.toggleMapping() }
             }
         }
@@ -164,36 +242,6 @@ ApplicationWindow {
             FocusScope {
                 id: keyboard
                 Layout.fillWidth: true; Layout.fillHeight: true; focus: true
-                Keys.onPressed: function(event) {
-                    if (event.isAutoRepeat || player.asking || player.showLog) return
-                    if (event.key === Qt.Key_Escape) {
-                        if (player.mapping && player.tapX >= 0) player.tapX = -1
-                        else if (player.mapping) player.toggleMapping()
-                        else if (player.full) player.showNormal()
-                        else player.session.sendKey(4)
-                        event.accepted = true
-                        return
-                    }
-                    if (player.mapping && player.tapX >= 0) {
-                        const key = event.key
-                        if ((key >= Qt.Key_0 && key <= Qt.Key_9) || (key >= Qt.Key_A && key <= Qt.Key_Z)
-                                || (key >= Qt.Key_Left && key <= Qt.Key_Down) || key === Qt.Key_Space) {
-                            player.assign(key, player.manager.hub.keyName(key), player.tapX, player.tapY)
-                            event.accepted = true
-                        }
-                    } else if (!player.mapping) {
-                        const modified = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
-                        const k = !modified && player.ready && player.keys.find(k => k.key === event.key)
-                        if (k) {
-                            player.session.tap(k.x, k.y)
-                            event.accepted = true
-                        } else event.accepted = player.session.physicalKey(event.nativeScanCode, true)
-                    }
-                }
-                Keys.onReleased: function(event) {
-                    if (!event.isAutoRepeat)
-                        event.accepted = player.session.physicalKey(event.nativeScanCode, false)
-                }
                 Column {
                     visible: !player.session.display && !player.mapping && !player.showLog
                     anchors.centerIn: parent; spacing: 12
@@ -221,6 +269,24 @@ ApplicationWindow {
                         visible: !player.mapping && !player.showLog
                         focusPolicy: Qt.NoFocus
                         window: player.session.display
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !!player.session.display && !player.mapping && !player.showLog && !player.controls.captured
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        hoverEnabled: true
+                        onPressed: function(mouse) {
+                            keyboard.forceActiveFocus()
+                            player.controls.point(mouse.x / width, mouse.y / height, mouse.button, true)
+                        }
+                        onReleased: function(mouse) {
+                            player.controls.point(mouse.x / width, mouse.y / height, mouse.button, false)
+                        }
+                        onPositionChanged: function(mouse) {
+                            player.controls.point(mouse.x / width, mouse.y / height, 0, false)
+                        }
+                        onWheel: function(wheel) { player.controls.wheel(wheel.angleDelta.y) }
+                        onCanceled: if (!player.controls.captured) player.controls.release()
                     }
                     Image {
                         anchors.fill: parent; visible: player.mapping
@@ -269,51 +335,94 @@ ApplicationWindow {
                     }
                 }
             }
-            Rectangle {
-                Layout.preferredWidth: player.collapsed ? 24 : 54
-                Layout.fillHeight: true; color: theme.panel; clip: true
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                ColumnLayout {
-                    anchors.fill: parent; anchors.topMargin: 5; anchors.bottomMargin: 6; spacing: 4
-                    QuickTool {
-                        Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: parent.width - 2
-                        icon.name: player.collapsed ? "go-previous" : "go-next"
-                        hint: player.collapsed ? qsTranslate("Emulator", "Show shortcuts") : qsTranslate("Emulator", "Collapse shortcuts")
-                        onClicked: player.collapsed = !player.collapsed
-                    }
-                    Flickable {
-                        visible: !player.collapsed
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        contentHeight: tools.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                        Column {
-                            id: tools
-                            anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
-                            QuickTool { icon.name: player.full ? "view-restore" : "view-fullscreen"; hint: qsTranslate("Emulator", "Full screen (F11)"); onClicked: player.toggleFull() }
-                            QuickTool {
-                                icon.name: "input-keyboard"; hint: qsTranslate("Emulator", "Map keys (Ctrl+K)"); primary: player.mapping
-                                enabled: player.ready && !!player.session.preview && !player.showLog
-                                onClicked: player.toggleMapping()
-                            }
-                            QuickTool { icon.name: "camera-photo"; hint: qsTranslate("Emulator", "Save screenshot to Pictures"); enabled: player.ready; onClicked: player.session.capture(true) }
-                            QuickTool { icon.name: player.session.paused ? "media-playback-start" : "media-playback-pause"; hint: player.session.paused ? qsTranslate("Emulator", "Resume") : qsTranslate("Emulator", "Pause"); enabled: player.session.controlled; onClicked: player.session.pause() }
-                            Rectangle { height: 1; width: 40; color: theme.border }
-                            QuickTool { icon.name: "audio-volume-high"; hint: qsTranslate("Emulator", "Volume up"); enabled: player.ready; onClicked: player.session.sendKey(24) }
-                            QuickTool { icon.name: "audio-volume-low"; hint: qsTranslate("Emulator", "Volume down"); enabled: player.ready; onClicked: player.session.sendKey(25) }
-                            QuickTool { icon.name: "go-previous"; hint: qsTranslate("Emulator", "Back (Esc)"); enabled: player.ready; onClicked: player.session.sendKey(4) }
-                            QuickTool { icon.name: "go-home"; hint: qsTranslate("Emulator", "Home"); enabled: player.ready; onClicked: player.session.sendKey(3) }
-                            QuickTool { icon.name: "view-grid"; hint: qsTranslate("Emulator", "Recent apps"); enabled: player.ready; onClicked: player.session.sendKey(187) }
-                            Rectangle { height: 1; width: 40; color: theme.border }
-                            QuickTool { icon.name: "utilities-terminal"; hint: qsTranslate("Emulator", "Show log"); primary: player.showLog; onClicked: { player.mapping = false; player.showLog = !player.showLog } }
-                            QuickTool { icon.name: "view-list-details"; hint: qsTranslate("Emulator", "Manage instances"); visible: !player.manager.standalone; onClicked: player.manager.showManager() }
-                        }
-                    }
-                    QuickTool {
-                        Layout.alignment: Qt.AlignHCenter; visible: !player.collapsed; icon.name: "system-shutdown"; hint: qsTranslate("Emulator", "Shut down Android")
-                        onClicked: player.asking = true
-                    }
+            Item {
+                id: dock
+                visible: !player.floating
+                Layout.preferredWidth: 54
+                Layout.fillHeight: true
+            }
+        }
+    }
+    // A separate non-activating surface can cover the native SDL viewport.
+    Window {
+        id: floatingBar
+        transientParent: player
+        flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        visible: player.floating && player.active && player.revealed && !player.controls.captured
+        width: 54
+        height: Math.min(650, player.height - 12)
+        x: player.x + player.width - width
+        y: player.y + Math.round((player.height - height) / 2)
+        color: theme.panel
+    }
+    Timer {
+        interval: 70
+        running: player.floating && player.active && !player.controls.captured
+        repeat: true
+        onTriggered: {
+            if (player.controls.nearRightEdge(player.revealed ? 66 : 10)) {
+                dismiss.stop()
+                player.revealed = true
+            } else if (player.revealed && !dismiss.running) dismiss.start()
+        }
+    }
+    Timer { id: dismiss; interval: 350; onTriggered: player.revealed = false }
+    Rectangle {
+        parent: player.floating ? floatingBar.contentItem : dock
+        anchors.fill: parent
+        color: theme.panel
+        border.color: theme.border
+        radius: player.floating ? 6 : 0
+        ColumnLayout {
+            anchors.fill: parent; anchors.topMargin: 5; anchors.bottomMargin: 6; spacing: 4
+            QuickTool {
+                Layout.alignment: Qt.AlignHCenter
+                icon.name: player.floating ? "window-pin" : "go-next"
+                hint: player.floating ? qsTranslate("Emulator", "Pin sidebar")
+                                      : qsTranslate("Emulator", "Float sidebar and hide until the pointer reaches the right edge")
+                onClicked: {
+                    preferences.floating = !preferences.floating
+                    player.revealed = false
                 }
+            }
+            Flickable {
+                Layout.fillWidth: true; Layout.fillHeight: true
+                contentHeight: tools.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Column {
+                    id: tools
+                    anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
+                    QuickTool { icon.name: player.full ? "view-restore" : "view-fullscreen"; hint: qsTranslate("Emulator", "Full screen (F11)"); onClicked: player.toggleFull() }
+                    QuickTool {
+                        icon.name: "input-keyboard"; hint: qsTranslate("Emulator", "Map keys (Ctrl+K)"); primary: player.mapping
+                        enabled: player.ready && !!player.session.preview && !player.showLog
+                        onClicked: player.toggleMapping()
+                    }
+                    QuickTool {
+                        icon.name: "input-mouse"
+                        hint: qsTranslate("Emulator", "Capture mouse (Ctrl+Shift+M). Release with Right Ctrl + Right Shift.")
+                        primary: player.controls.captured
+                        enabled: !!player.session.display && !player.mapping && player.controls.enabled
+                        onClicked: player.toggleCapture()
+                    }
+                    QuickTool { icon.name: "camera-photo"; hint: qsTranslate("Emulator", "Save screenshot to Pictures"); enabled: player.ready; onClicked: player.session.capture(true) }
+                    QuickTool { icon.name: player.session.paused ? "media-playback-start" : "media-playback-pause"; hint: player.session.paused ? qsTranslate("Emulator", "Resume") : qsTranslate("Emulator", "Pause"); enabled: player.session.controlled; onClicked: player.session.pause() }
+                    Rectangle { height: 1; width: 40; color: theme.border }
+                    QuickTool { icon.name: "audio-volume-high"; hint: qsTranslate("Emulator", "Volume up"); enabled: player.ready; onClicked: player.session.sendKey(24) }
+                    QuickTool { icon.name: "audio-volume-low"; hint: qsTranslate("Emulator", "Volume down"); enabled: player.ready; onClicked: player.session.sendKey(25) }
+                    QuickTool { icon.name: "go-previous"; hint: qsTranslate("Emulator", "Back (Esc)"); enabled: player.ready; onClicked: player.session.sendKey(4) }
+                    QuickTool { icon.name: "go-home"; hint: qsTranslate("Emulator", "Home"); enabled: player.ready; onClicked: player.session.sendKey(3) }
+                    QuickTool { icon.name: "view-grid"; hint: qsTranslate("Emulator", "Recent apps"); enabled: player.ready; onClicked: player.session.sendKey(187) }
+                    Rectangle { height: 1; width: 40; color: theme.border }
+                    QuickTool { icon.name: "utilities-terminal"; hint: qsTranslate("Emulator", "Show log"); primary: player.showLog; onClicked: { player.mapping = false; player.showLog = !player.showLog } }
+                    QuickTool { icon.name: "view-list-details"; hint: qsTranslate("Emulator", "Manage instances"); visible: !player.manager.standalone; onClicked: player.manager.showManager() }
+                }
+            }
+            QuickTool {
+                Layout.alignment: Qt.AlignHCenter; icon.name: "system-shutdown"; hint: player.powerRequested ? qsTranslate("Emulator", "Force stop…") : qsTranslate("Emulator", "Shut down Android")
+                enabled: player.session.busy && !player.session.paused
+                danger: player.powerRequested
+                onClicked: player.requestShutdown()
             }
         }
     }

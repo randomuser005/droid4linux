@@ -67,10 +67,31 @@ bool QmpClient::keyboard(int nativeScanCode, bool down)
     else
         held.remove(nativeScanCode);
     const QJsonObject event{{"type","key"}, {"data",QJsonObject{{"key",key},{"down",down}}}};
-    const QJsonObject request{{"execute","input-send-event"},
-        {"arguments",QJsonObject{{"events",QJsonArray{event}}}}};
-    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + "\r\n");
+    sendInput({event});
     return true;
+}
+
+void QmpClient::sendInput(const QJsonArray &events)
+{
+    if (socket.state() != QLocalSocket::ConnectedState)
+        return;
+    const QJsonObject request{{"execute","input-send-event"},
+        {"arguments",QJsonObject{{"events",events}}}};
+    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + "\r\n");
+}
+
+void QmpClient::button(const QString &name, bool down)
+{
+    sendInput({QJsonObject{{"type","btn"}, {"data",QJsonObject{{"button",name},{"down",down}}}}});
+}
+
+void QmpClient::motion(int x, int y, bool relative)
+{
+    const auto axis = [relative](const QString &name, int value) {
+        return QJsonObject{{"type",relative ? "rel" : "abs"},
+                           {"data",QJsonObject{{"axis",name},{"value",value}}}};
+    };
+    sendInput({axis("x", x), axis("y", y)});
 }
 
 void QmpClient::releaseKeys()

@@ -23,7 +23,8 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORM", "xcb");
     QGuiApplication app(argc, argv);
     app.setApplicationName("droid4linux");
-    app.setApplicationVersion("0.2.1");
+    app.setOrganizationName("droid4linux");
+    app.setApplicationVersion("0.2.2");
     app.setWindowIcon(QIcon(":/icons/box.png"));
     app.setQuitOnLastWindowClosed(false);
     QIcon::setFallbackThemeName("breeze");

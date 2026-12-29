@@ -292,10 +292,10 @@ void VmManager::reset()
 
 void VmManager::powerdown()
 {
-    if (connected) {
-        append(QCoreApplication::translate("Emulator", "Shutdown requested. Confirm in Android if prompted."));
+    if (android && !frozen && !stopping)
+        enqueue({"keyevent", "--longpress", "26"});
+    else if (connected)
         qmp.execute("system_powerdown");
-    }
 }
 
 void VmManager::stop()
@@ -324,6 +324,7 @@ void VmManager::finish()
     search.stop();
     forceStop.stop();
     deadline.stop();
+    controller.release();
     qmp.close();
     android = frozen = false;
     inputs.clear();
@@ -360,7 +361,7 @@ void VmManager::finish()
 
 void VmManager::pause()
 {
-    releaseKeys();
+    controller.release();
     if (connected)
         qmp.execute(frozen ? "cont" : "stop");
 }

@@ -3,7 +3,7 @@
 #include <QCoreApplication>
 #include "HardwareProbe.h"
 #include "QemuLauncher.h"
-#include "QmpClient.h"
+#include "PlayerInput.h"
 
 #include <QElapsedTimer>
 #include <QFutureWatcher>
@@ -18,6 +18,7 @@
 
 class VmManager : public QObject {
     Q_OBJECT
+    Q_PROPERTY(PlayerInput* controls READ controls CONSTANT)
     Q_PROPERTY(QString report READ report NOTIFY changed)
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(bool available READ available NOTIFY changed)
@@ -48,10 +49,7 @@ public:
     qint64 started() const { return startTime; }
     QString preview() const { return frame; }
     Q_INVOKABLE void start(const QVariantMap &settings);
-    Q_INVOKABLE bool physicalKey(int scanCode, bool down) {
-        return window && connected && !frozen && !stopping && qmp.keyboard(scanCode, down);
-    }
-    Q_INVOKABLE void releaseKeys() { qmp.releaseKeys(); }
+    PlayerInput *controls() { return &controller; }
     Q_INVOKABLE void pause();
     Q_INVOKABLE void capture(bool save = false);
     Q_INVOKABLE void sendKey(int code);
@@ -86,6 +84,7 @@ private:
     QemuLauncher vm;
     QProcess qemu;
     QmpClient qmp;
+    PlayerInput controller{qmp};
     QProcess adb;
     QTimer poll, deadline, search, forceStop;
     QElapsedTimer elapsed;

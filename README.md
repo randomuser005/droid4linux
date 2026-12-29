@@ -48,13 +48,29 @@ The first launch imports the image and initial settings from the installer. The 
 | --- | --- |
 | F11 | Toggle full screen |
 | Ctrl+K | Map a physical key to a touch location after Android has started |
+| Ctrl+Shift+M | Capture the mouse for relative movement in the embedded player |
+| Right Ctrl + Right Shift | Release the captured mouse |
 | Ctrl+Shift+S | Save a screenshot in the Pictures directory |
-| Esc | Cancel a placement, exit full screen or go back in Android |
+| Esc | Release the mouse, cancel a placement, exit full screen or go back in Android |
 | Sidebar | Pause or resume, change Android volume, go home, view recent apps, open logs or return to the manager |
 
 Click inside the player to type with your keyboard. For the embedded display the player sends key presses and releases through QEMU's control connection. Choose a matching physical keyboard layout in Android settings. In separate-window mode, focus the SDL window to type directly.
 
-To map a key, press Ctrl+K, click a location on the frozen preview, then press a letter, digit, arrow or Space. Click a marker to remove it. Select **Done** to resume normal input. A mapped key sends a tap instead of typing its character. Key mappings belong to the instance. Direct ISO sessions keep mappings only until you close them.
+To map a key, press Ctrl+K, click a location on the frozen preview, then press a letter, digit, arrow or Space. Click a marker to remove it. Select **Done** to resume normal input. A mapped key presses the selected point until you release the key. The embedded player uses one virtual pointer, so only one mapped point can be held at a time. Remove a mapping to type that character again. Key mappings belong to the instance. Direct ISO sessions keep mappings only until you close them.
+
+![A saved H key mapping on the Android search field](docs/mapping.png)
+
+### Mouse and sidebar
+
+Click the mouse icon or press **Ctrl+Shift+M** to capture the pointer for games. The cursor disappears and movement is sent to Android as relative motion. Press **Right Ctrl + Right Shift** together to release it. Escape and switching away from the player also release capture. Game support depends on how the Android app handles a mouse.
+
+Use the arrow at the top of the sidebar to switch to a floating toolbar. Move the pointer to the right edge of the player to reveal it. Click the pin to keep it visible again. The choice is saved. Release mouse capture before using the floating toolbar.
+
+### Shut down Android
+
+Click the power button once to open Android's power menu. Choose **Power off** there for a normal shutdown. If Android stops responding, click the player power button again and confirm **Force stop**. A forced stop can lose unsaved changes.
+
+![Android power menu with the optional force-stop confirmation after a second click](docs/power.png)
 
 ## Storage and snapshots
 
@@ -87,6 +103,12 @@ sudo pacman -S --needed qt6-base qt6-declarative libxcb qemu-desktop virglrender
   e2fsprogs libarchive android-tools curl mesa-utils vulkan-tools
 ```
 
+## Uninstall
+
+Close the manager and player. Open **droid4linux Installer & Updates → Uninstall**. The default keeps Android images, profiles, disks and snapshots for a later reinstall. Clear the checkbox only if you want to permanently remove that data. The original ISO outside the managed data directory is left alone.
+
+The terminal equivalent that keeps data is `./droid4linux-installer-x86_64.AppImage uninstall --keep-data`. See the [installer guide](https://github.com/randomuser005/droid4linux-installer#files-and-removal) for details. Run the newest installer once if your installed updater predates the uninstall option.
+
 ## Network, sound and updates
 
 New instances and direct Live sessions have network access by default. QEMU provides a private virtual Ethernet connection with outbound access through the host. To restrict it, stop the instance, open **Edit hardware** and clear **Allow access to the internet and local network**. Previously saved choices are respected. ADB and QMP use per-session local sockets.
@@ -109,7 +131,7 @@ For manual ISO import, offline use and update policy, see the [installer documen
 
 ## Build and run
 
-Install a C++20 compiler, CMake 3.22+, Ninja, pkg-config, XCB development headers, Qt Test and Qt Linguist Tools in addition to the runtime dependencies.
+Install a C++20 compiler, CMake 3.22+, Ninja, pkg-config, XCB and XCB Shape development headers, Qt Test and Qt Linguist Tools in addition to the runtime dependencies.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

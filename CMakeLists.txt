@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
-project(droid4linux VERSION 0.2.1 LANGUAGES CXX)
+project(droid4linux VERSION 0.2.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Network Concurrent Gui)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
+pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-shape)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_library(droid_core STATIC
@@ -14,6 +14,7 @@ add_library(droid_core STATIC
     src/core/MachineStore.cpp
     src/core/VirtualDisk.cpp
     src/core/QemuLauncher.cpp
+    src/core/PlayerInput.cpp
     src/core/QmpClient.cpp
     src/core/Theme.cpp
 )
@@ -49,6 +50,10 @@ if(BUILD_TESTING)
     qt_add_executable(core_tests tests/CoreTests.cpp)
     target_link_libraries(core_tests PRIVATE droid_core Qt6::Test)
     add_test(NAME core COMMAND core_tests)
+    qt_add_executable(input_tests tests/InputTests.cpp)
+    target_link_libraries(input_tests PRIVATE droid_core Qt6::Test)
+    add_test(NAME player_input COMMAND input_tests)
+    set_tests_properties(player_input PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME interface COMMAND droid4linux --smoke-test)
     set_tests_properties(interface PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
