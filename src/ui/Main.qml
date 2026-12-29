@@ -7,6 +7,8 @@ ApplicationWindow {
     id: root
     required property var vm
     required property url iso
+    required property int initialRam
+    required property int initialCores
     required property bool useVenus
     property bool exiting: false
 
@@ -131,8 +133,8 @@ ApplicationWindow {
                         enabled: !root.vm.busy
                         Caption { text: "RAM (GiB)" }
                         Caption { text: "vCPU" }
-                        SpinBox { id: ram; from: 2; to: 16; value: 4; Layout.preferredWidth: 114 }
-                        SpinBox { id: cpu; from: 2; to: 16; value: 4; Layout.preferredWidth: 114 }
+                        SpinBox { id: ram; from: 2; to: 16; value: root.initialRam; Layout.preferredWidth: 114 }
+                        SpinBox { id: cpu; from: 2; to: 16; value: root.initialCores; Layout.preferredWidth: 114 }
                     }
                     ActionButton {
                         primary: true
@@ -185,24 +187,6 @@ ApplicationWindow {
                         }
                     }
                     WindowContainer {
-                        id: screenArea
-                        // SDL may recenter its X11 window when the guest changes modes.
-                        function alignGuest() {
-                            if (!window)
-                                return
-                            const pos = mapToItem(null, 0, 0)
-                            window.x = Math.round(pos.x)
-                            window.y = Math.round(pos.y)
-                            window.width = Math.round(width)
-                            window.height = Math.round(height)
-                        }
-                        Connections {
-                            target: screenArea.window
-                            function onXChanged() { Qt.callLater(screenArea.alignGuest) }
-                            function onYChanged() { Qt.callLater(screenArea.alignGuest) }
-                            function onWidthChanged() { Qt.callLater(screenArea.alignGuest) }
-                            function onHeightChanged() { Qt.callLater(screenArea.alignGuest) }
-                        }
                         anchors.centerIn: parent
                         width: Math.min(parent.width - 4, (parent.height - 4) * 16 / 9)
                         height: width * 9 / 16

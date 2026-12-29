@@ -11,7 +11,30 @@ droid4linux runs [Bliss OS](https://blissos.org/) in a hardware-accelerated virt
 
 ![Bliss OS 16.9.7 running inside droid4linux, with the VM controls, NVIDIA host diagnostics, and Android boot log visible](docs/droid4linux-live.png)
 
-[Build and run](#build-and-run) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [F0 test guide](docs/F0.md) · [Roadmap](#roadmap)
+[Install](#install) · [Build and run](#build-and-run) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [F0 test guide](docs/F0.md) · [Roadmap](#roadmap)
+
+## Install
+
+[Download the installer for Linux x86-64](https://github.com/randomuser005/droid4linux/releases/download/v0.1.0/droid4linux-installer-x86_64.AppImage) · [Release checksums and standalone emulator](https://github.com/randomuser005/droid4linux/releases/tag/v0.1.0) · [Installer source and usage](https://github.com/randomuser005/droid4linux-installer)
+
+The [setup assistant](https://github.com/randomuser005/droid4linux-installer#graphical-installation) checks KVM, GPU support and available memory before installation. It can download Bliss OS 16.9.7 FOSS or GApps, or import your own ISO. The installer and its CLI use English. The emulator UI uses Brazilian Portuguese.
+
+The AppImages use system Qt 6.8+ and the host virtualization stack. You need Qt Widgets and the runtime dependencies in [Requirements](#requirements), plus curl for downloads. Run the installer as your regular user.
+
+```sh
+chmod +x droid4linux-installer-x86_64.AppImage
+./droid4linux-installer-x86_64.AppImage
+```
+
+For a terminal installation, use the same executable.
+
+```sh
+./droid4linux-installer-x86_64.AppImage diagnose
+./droid4linux-installer-x86_64.AppImage install --variant foss
+./droid4linux-installer-x86_64.AppImage launch
+```
+
+By default the manager checks for a newer emulator during online installation and daily on launch. It verifies the GitHub asset digest and tests the new binary before activating it. Use `--no-auto-update` with `install` to disable automatic checks. The ISO is preserved across emulator updates. Running the standalone emulator directly skips the manager.
 
 ## What works today
 
@@ -119,6 +142,8 @@ To start the same image directly from the terminal, use the `iso` variable from 
 | Option | Behavior |
 | --- | --- |
 | `--iso <file>` | Boots a local ISO with 4 GiB of RAM and 4 vCPUs. |
+| `--memory <GiB>` | Sets guest RAM between 2 and 16 GiB. Defaults to 4. |
+| `--cores <count>` | Sets the number of virtual CPUs between 2 and 16. Defaults to 4. |
 | `--venus` | Requests Venus and the Android virtio Vulkan driver. |
 | `--separate` | Leaves the SDL display in its own window. |
 | `--verify` | Requires `--iso`. Checks boot time, QMP, display integration, ADB, and graphics, then exits. |
