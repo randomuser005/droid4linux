@@ -23,6 +23,45 @@ auto property(xcb_connection_t *c, xcb_window_t window, xcb_atom_t key, xcb_atom
     auto cookie = xcb_get_property(c, false, window, key, type, 0, 4096);
     return owned(xcb_get_property_reply(c, cookie, nullptr));
 }
+
+// SDL tries to center a top-level window on each display mode change. Give
+// it a private X11 parent, so those requests cannot move it over the Qt UI.
+QWindow *embed(xcb_connection_t *c, xcb_window_t id)
+{
+    auto *child = QWindow::fromWinId(id);
+    if (!child)
+        return nullptr;
+
+    auto *viewport = new QWindow;
+    viewport->setFlags(Qt::FramelessWindowHint);
+    const auto parent = xcb_window_t(viewport->winId());
+    const auto attrs = owned(xcb_get_window_attributes_reply(
+        c, xcb_get_window_attributes(c, parent), nullptr));
+    if (!attrs) {
+        delete viewport;
+        delete child;
+        return nullptr;
+    }
+    // Only this viewport redirects requests from other clients. Qt's own
+    // connection can still resize its child as the layout changes.
+    const uint32_t mask = attrs->your_event_mask | XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT;
+    const auto request = xcb_change_window_attributes_checked(c, parent, XCB_CW_EVENT_MASK, &mask);
+    if (auto error = owned(xcb_request_check(c, request))) {
+        delete viewport;
+        delete child;
+        return nullptr;
+    }
+    child->setParent(viewport);
+    const auto fit = [viewport, child] {
+        if (!viewport->size().isEmpty())
+            child->setGeometry(QRect(QPoint(0, 0), viewport->size()));
+    };
+    QObject::connect(viewport, &QWindow::widthChanged, child, fit);
+    QObject::connect(viewport, &QWindow::heightChanged, child, fit);
+    fit();
+    child->show();
+    return viewport;
+}
 }
 
 QWindow *findSdlWindow(qint64 pid)
@@ -44,7 +83,7 @@ QWindow *findSdlWindow(qint64 pid)
         auto owner = property(c, windows[i], process, XCB_ATOM_CARDINAL);
         if (owner && owner->format == 32 && owner->value_len == 1
             && *static_cast<uint32_t *>(xcb_get_property_value(owner.get())) == pid)
-            return QWindow::fromWinId(windows[i]);
+            return embed(c, windows[i]);
     }
     return nullptr;
 }

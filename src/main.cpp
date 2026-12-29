@@ -17,11 +17,17 @@ int main(int argc, char *argv[])
     QCommandLineParser cli;
     cli.addHelpOption();
     cli.addOption({"iso", "Iniciar uma sessão Live do Bliss OS.", "arquivo"});
+    cli.addOption({"memory", "Memória da VM em GiB (2–16).", "GiB", "4"});
+    cli.addOption({"cores", "Número de CPUs virtuais (2–16).", "vCPUs", "4"});
     cli.addOption({"venus", "Ativar Venus experimental."});
     cli.addOption({"separate", "Manter a janela SDL separada."});
     cli.addOption({"verify", "Verificar o boot e encerrar. Requer --iso."});
     cli.addOption({"smoke-test", "Validar a interface sem iniciar uma VM."});
     cli.process(app);
+    const int memory = cli.value("memory").toInt();
+    const int cores = cli.value("cores").toInt();
+    if (memory < 2 || memory > 16 || cores < 2 || cores > 16)
+        cli.showHelp(2);
     const bool verify = cli.isSet("verify");
     if (verify && cli.value("iso").isEmpty())
         cli.showHelp(2);
@@ -30,6 +36,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     const QUrl iso = cli.isSet("iso") ? QUrl::fromLocalFile(QFileInfo(cli.value("iso")).absoluteFilePath()) : QUrl();
     engine.setInitialProperties({{"vm", QVariant::fromValue(&vm)}, {"iso", iso},
+                                 {"initialRam", memory}, {"initialCores", cores},
                                  {"useVenus", cli.isSet("venus")}});
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -41,7 +48,7 @@ int main(int argc, char *argv[])
     QObject::connect(&vm, &VmManager::probed, &app, [&] {
         QTextStream(stdout) << vm.report() << Qt::endl;
         if (!iso.isEmpty())
-            vm.start(iso, cli.isSet("venus"), 4096, 4);
+            vm.start(iso, cli.isSet("venus"), memory * 1024, cores);
     });
     int result = 1;
     if (verify) {
