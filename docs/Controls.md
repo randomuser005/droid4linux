@@ -1,6 +1,17 @@
 # Mapping keyboard and mouse controls
 
-Start Android and wait until it responds. Press **Ctrl+K**, select a control, set its options and click the preview. Press a letter, digit, arrow or Space when prompted. Click a marker to remove it. Press **Done** to resume. A key can have one binding per instance. A D-pad reserves its four movement keys. To reassign a key, place a new binding. Temporary ISO sessions discard their mappings when closed.
+## Set up an app in 0.3.6
+
+1. Open the Android app you want to control. Press **Ctrl+K** and check the package name in the editor header.
+2. Drag a tile from the right panel onto the preview. Alternatively, select a tile, adjust its options and click a point. When prompted, press a letter, digit, arrow, Space or **Ctrl + digit**.
+3. Drag a marker to move it. Click it to edit its settings or change the assigned key. Choose **Apply** after adjusting a gesture. Right-click a marker to delete it. **Ctrl+Z** undoes the last change while the editor is open.
+4. Select **Done** to resume. Bindings are saved automatically for this Android package in this instance. Assigning a key again replaces its previous binding in this app. The D-pad takes priority for its movement keys.
+
+Switching apps releases active inputs and closes the editor. Apps without a map use normal keyboard input. When Android cannot identify the active package, mappings are inactive. Temporary ISO sessions discard their maps when closed.
+
+**Upgrading from an earlier version?** Open the intended app and select **Import previous controls** in the editor. The button appears when an instance has an older map and the active app has no bindings. This copies the old controls into the current app and preserves the original for other imports.
+
+## Control types
 
 | Control | How to use it |
 | --- | --- |

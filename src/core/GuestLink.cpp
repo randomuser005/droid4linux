@@ -2,8 +2,8 @@
 #include "FrameMeter.h"
 #include <QClipboard>
 #include <QCryptographicHash>
-#include <QDataStream>
-#include <QDirIterator>
+#include "GuestDisplay.h"
+#include <QFileInfo>
 #include <QFile>
 #include <QGuiApplication>
 #include <QRegularExpression>
@@ -34,12 +34,17 @@ GuestLink::GuestLink()
     });
     connect(&bridge, &QProcess::readyReadStandardOutput, this, &GuestLink::read);
     connect(&bridge, &QProcess::finished, this, [this] {
-        online = false;
+        online = taskService = false;
+        appTimer.stop();
+        setPackage({});
         poll.stop();
         emit changed();
         if (!stopped)
             emit notice(msg("Android touch service unavailable. Using the virtual mouse."));
     });
+    // Schedule the next query after a reply so a paused VM cannot build up requests.
+    appTimer.setSingleShot(true);
+    connect(&appTimer, &QTimer::timeout, this, [this] { send("app"); });
     connect(&poll, &QTimer::timeout, this, [this] {
         if (focused)
             send("get");
@@ -50,20 +55,11 @@ GuestLink::GuestLink()
         if (stopped)
             return;
         auto response = QString::fromUtf8(transfer.readAllStandardError() + transfer.readAllStandardOutput());
-        const bool installing = transfer.arguments().contains("install");
-        if (installing)
-            checks = 0;
-        if (!code && !installing && !queue.isEmpty()) {
-            copyNext();
-            return;
-        }
-        queue.clear();
+        checks = 0;
         if (code || response.contains("Failure ["))
             emit notice(msg("Transfer failed.") + " " + response.trimmed().right(160));
         else
-            emit notice(transfer.arguments().contains("install")
-                            ? msg("APK installed.")
-                            : msg("Files copied to Download/droid4linux."));
+            emit notice(msg("APK installed."));
     });
     connect(&files, &QProcess::readyReadStandardOutput, this, [this] {
         while (files.canReadLine() && shares) {
@@ -80,7 +76,11 @@ GuestLink::GuestLink()
     connect(&telemetry, &QTimer::timeout, this, &GuestLink::check);
     connect(&probe, &QProcess::finished, this, &GuestLink::measured);
     connect(&orientation, &QProcess::finished, this, [this](int code) {
-        if (code && !stopped)
+        if (stopped)
+            return;
+        if (sizePending)
+            applySize();
+        if (code)
             emit notice(msg("This Android image cannot change orientation."));
     });
 }
@@ -99,13 +99,14 @@ void GuestLink::start(const QString &target, const QString &runtime, const QVari
     runtimePath = runtime;
     folders = settings.value("folders").toList();
     displaySize = settings.value("resolution", "1280x720").toString();
+    dynamicResolution = settings.value("dynamicResolution").toBool();
     density = settings.value("density").toInt();
     if (density < 120 || density > 640)
         density = 0;
     rate = settings.value("refresh").toInt();
     if (!QList<int>{30, 60, 75, 90, 120, 144, 165, 240}.contains(rate))
         rate = 0;
-    rotation = 0;
+    rotation = appOrientation = 0;
     physical = 0;
     emit aspectChanged();
     portrait = displaySize.section('x', 0, 0).toInt() < displaySize.section('x', 1).toInt();
@@ -135,7 +136,10 @@ void GuestLink::stop()
     poll.stop();
     telemetry.stop();
     probeTimeout.stop();
-    queue.clear();
+    appTimer.stop();
+    taskService = sizePending = false;
+    setPackage({});
+    logical = viewport = {};
     shares.reset();
     readyForFiles = missing = false;
     lastUid = -1;
@@ -192,8 +196,17 @@ void GuestLink::read()
             readyForFiles = true;
             checks = 0;
             emit changed();
+            send("app");
             if (sharing)
                 poll.start(1200);
+        } else if (line.startsWith("app ")) {
+            taskService = true;
+            appTimer.start(200);
+            setPackage(QString::fromUtf8(line.mid(4)));
+        } else if (line.startsWith("error app")) {
+            appTimer.stop();
+            taskService = false;
+            setPackage({});
         } else if (line.startsWith("clip ") && line.size() < 90000 && sharing && focused) {
             writing = true;
             QGuiApplication::clipboard()->setText(QString::fromUtf8(QByteArray::fromBase64(line.mid(5))));
@@ -219,41 +232,13 @@ void GuestLink::installApk(const QUrl &file)
     transfer.start("adb", {"-s", serial, "install", "-r", apk.absoluteFilePath()});
 }
 
-void GuestLink::share()
+void GuestLink::setPackage(const QString &package)
 {
-    if (stopped || copying())
-        return;
-    queue.clear();
-    destinations.clear();
-    int index = 0;
-    for (const auto &item : folders) {
-        auto path = item.toMap()["path"].toString();
-        if (path.isEmpty())
-            continue;
-        QDirIterator it(path, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
-                        QDirIterator::Subdirectories);
-        bool ok = QFileInfo(path).isDir() && !QFileInfo(path).isSymLink() &&
-                  QFileInfo(path).canonicalFilePath() != "/";
-        while (ok && it.hasNext()) {
-            auto f = it.nextFileInfo();
-            ok = !f.isSymLink() && (f.isDir() || f.isFile());
-        }
-        if (!ok) {
-            emit notice(msg("Choose a folder containing only regular files and directories."));
-            return;
-        }
-        queue << path + "/.";
-        destinations << "/sdcard/Download/droid4linux/" + QString::number(++index) + "-" +
-                            QFileInfo(path).fileName() + "/";
+    const QString name = GuestDisplay::validPackage(package) ? package : QString();
+    if (currentPackage != name) {
+        currentPackage = name;
+        emit packageChanged();
     }
-    if (queue.isEmpty())
-        return;
-    emit notice(msg("Copying files…"));
-    copyNext();
-}
-void GuestLink::copyNext()
-{
-    transfer.start("adb", {"-s", serial, "push", "--sync", queue.takeFirst(), destinations.takeFirst()});
 }
 
 void GuestLink::installIntegration()
@@ -273,7 +258,9 @@ void GuestLink::check()
     if (stopped || probe.state() != QProcess::NotRunning)
         return;
     detecting = checks++ % 8 == 0;
-    QString command = "dumpsys activity activities | grep requestedOrientation= | head -1; wm size; ";
+    QString command = "dumpsys activity activities | grep -E "
+                      "'requestedOrientation=|topResumedActivity|mResumedActivity|ResumedActivity|mFocusedApp'"
+                      " | head -20; wm size; ";
     if (monitor)
         command += "dumpsys SurfaceFlinger --hwc | grep 'Total frames count:' | head -1; ";
     if (monitor || !hz)
@@ -336,6 +323,8 @@ void GuestLink::measured()
     auto output = probe.readAllStandardOutput();
     if (stopped)
         return;
+    if (!taskService)
+        setPackage(GuestDisplay::resumedPackage(output));
     if (detecting && checkNdkCrash && output.contains("\nD4L_NDK_SECCOMP\n")) {
         checkNdkCrash = false;
         emit unsupportedArmSyscall();
@@ -352,15 +341,16 @@ void GuestLink::measured()
             emit aspectChanged();
         }
     }
-    if (rotation == 0) {
-        auto request = output.split('\n').first();
-        if (request.contains("PORTRAIT") || request.contains("LANDSCAPE") || request.contains("UNSPECIFIED")) {
-            bool vertical = request.contains("UNSPECIFIED")
-                                ? displaySize.section('x', 0, 0).toInt() < displaySize.section('x', 1).toInt()
-                                : request.contains("PORTRAIT");
-            if (vertical != portrait)
-                applySize(vertical);
+    for (const auto &line : output.split('\n')) {
+        if (!line.contains("requestedOrientation="))
+            continue;
+        const int request = line.contains("PORTRAIT") ? 1 : line.contains("LANDSCAPE") ? 2 : 0;
+        if (request != appOrientation) {
+            appOrientation = request;
+            if (!rotation)
+                applySize();
         }
+        break;
     }
     const auto pos = output.indexOf("LATENCY\n");
     if (pos >= 0) {
@@ -378,18 +368,38 @@ void GuestLink::measured()
     emit stats();
 }
 
-void GuestLink::applySize(bool vertical)
+void GuestLink::resizeDisplay(int width, int height)
 {
-    if (stopped || orientation.state() != QProcess::NotRunning)
+    if (stopped || !dynamicResolution || width < 1 || height < 1)
         return;
-    int x = displaySize.section('x', 0, 0).toInt(), y = displaySize.section('x', 1).toInt();
-    if ((x < y) != vertical)
-        std::swap(x, y);
-    portrait = vertical;
+    viewport = QSize(width, height);
+    applySize();
+}
+
+void GuestLink::applySize()
+{
+    if (stopped)
+        return;
+    if (orientation.state() != QProcess::NotRunning) {
+        sizePending = true;
+        return;
+    }
+    sizePending = false;
+    const QSize base(displaySize.section('x', 0, 0).toInt(), displaySize.section('x', 1).toInt());
+    const auto target = GuestDisplay::fit(viewport.isEmpty() ? base : viewport,
+                                          rotation ? rotation : appOrientation);
+    portrait = target.width() < target.height();
+    if (target == logical) {
+        emit stats();
+        return;
+    }
+    const bool first = logical.isEmpty();
+    logical = target;
+    const int x = target.width(), y = target.height();
     emit stats();
     QString command = "wm fixed-to-user-rotation enabled; wm user-rotation lock 0; wm size " +
                       QString::number(x) + "x" + QString::number(y);
-    if (checks == 0) {
+    if (first) {
         if (density)
             command +=
                 "; wm density " + QString::number(density) + "; settings put system droid4linux_density 1";
@@ -413,6 +423,5 @@ void GuestLink::rotate(int mode)
     if (mode < 0 || mode > 2)
         return;
     rotation = mode;
-    applySize(mode == 0 ? displaySize.section('x', 0, 0).toInt() < displaySize.section('x', 1).toInt()
-                        : mode == 1);
+    applySize();
 }

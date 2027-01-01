@@ -124,8 +124,32 @@ ApplicationWindow {
     property bool asking: false
     property double tapX: -1
     property double tapY: -1
-    property var localKeys: []
-    readonly property var keys: local ? localKeys : (machine.keys || [])
+    property var localMaps: ({})
+    property var history: []
+    readonly property string appId: session.link.activePackage
+    readonly property var keys: appId ? ((local ? localMaps : machine.appKeys || ({}))[appId] || []) : []
+    onAppIdChanged: {
+        controls.release()
+        history = []
+        if (mapping) {
+            mapping = false
+            notify(qsTranslate("Emulator","The active app changed. Open the editor again for this app."))
+        }
+    }
+    // Measure the normal viewport. Opening the editor or showing a notice must
+    // never reconfigure the app under the preview.
+    readonly property size viewport: Qt.size(Math.round((width - (autoHide ? 0 : 54)) * Screen.devicePixelRatio),
+                                              Math.round(height * Screen.devicePixelRatio))
+    readonly property bool canResize: ready && visible && machine.dynamicResolution === true && !mapping &&
+                                      visibility !== Window.Minimized && !showLog
+    onViewportChanged: if (canResize) resizeTimer.restart()
+    onCanResizeChanged: if (canResize) resizeTimer.restart()
+    Timer {
+        id: resizeTimer
+        interval: 350
+        onTriggered: if (player.canResize)
+            player.session.link.resizeDisplay(player.viewport.width, player.viewport.height)
+    }
     readonly property bool ready: session.ready && !session.paused
     readonly property bool full: visibility === Window.FullScreen
     readonly property double initialAspect: {
@@ -133,13 +157,15 @@ ApplicationWindow {
         return Number(size[0]) / Number(size[1])
     }
     readonly property double aspect: {
+        if (session.ready && session.link.logicalAspect > 0) return session.link.logicalAspect
         const ratio=initialAspect
         return session.ready && (ratio<1)!==session.link.portrait ? 1/ratio : ratio
     }
     title: (machine.liveOnly ? qsTranslate("Emulator", "Live session · ") : "") + (machine.name || "Android") + " — droid4linux " + Qt.application.version
     transientParent: null
-    width: Math.min(Screen.desktopAvailableWidth * 0.94, initialAspect<1 ? 680 : 1220)
-    height: Math.min(Screen.desktopAvailableHeight * 0.93, width / initialAspect + 24)
+    readonly property real startWidth: Math.min(Screen.desktopAvailableWidth * 0.94, initialAspect<1 ? 680 : 1220)
+    width: startWidth
+    height: Math.min(Screen.desktopAvailableHeight * 0.93, startWidth / initialAspect + 24)
     minimumWidth: 640
     minimumHeight: 400
     color: theme.video
@@ -168,28 +194,47 @@ ApplicationWindow {
     function toggleFull() { full ? showNormal() : showFullScreen() }
     function notify(text) { toast.text = text; toastTimer.restart() }
     function toggleMapping() {
-        if (!ready || !session.preview) return
+        if (!ready || !session.preview || showLog) return
+        if (!appId) {
+            notify(qsTranslate("Emulator","Waiting for the active Android app."))
+            return
+        }
         controls.release()
         mapping = !mapping
         tapX = -1
         if (mapping) {
+            history = []
             panel.reset()
             session.capture(false)
             keyboard.forceActiveFocus()
         }
     }
-    function assign(key, label, x, y, options) {
-        const binding = Object.assign({key: key, label: label, x: x, y: y},options || {})
+    function commitKeys(updated, remember = true) {
+        if (!mapping || !appId) return false
+        const previous = Array.from(keys)
         if (local) {
-            const updated = localKeys.filter(k => k.key !== key)
-            if (label) updated.push(binding)
-            localKeys = updated
-        } else if (!manager.store.bindControl(profileId, binding)) {
-            notify(manager.store.error)
-            return
+            const maps = Object.assign({},localMaps)
+            maps[appId] = updated
+            localMaps = maps
+        } else if (!manager.store.saveControls(profileId,appId,updated)) {
+            notify(manager.store.error || qsTranslate("Emulator","Could not save the controls."))
+            return false
         }
+        if (remember) history = history.slice(-29).concat([previous])
         tapX = -1
         keyboard.forceActiveFocus()
+        return true
+    }
+    function undo() {
+        if (history.length && commitKeys(history[history.length-1],false)) {
+            history = history.slice(0,-1)
+            panel.reset()
+        }
+    }
+    function assign(key, label, x, y, options, replaceKey = key) {
+        const updated = keys.filter(k => k.key !== key && k.key !== replaceKey)
+        if (label) updated.push(Object.assign({},options || {},{key:key,label:label,x:x,y:y}))
+        return commitKeys(updated)
     }
     function stop() {
         asking = false
@@ -252,7 +297,7 @@ ApplicationWindow {
     Connections {
         target: player.controls
         function onCleared() { gestures.reset() }
-        function onLifted(key,scan) { gestures.lift(key) }
+        function onLifted(key,scan) { gestures.lift(key); gestures.lift(key | Qt.ControlModifier) }
         function onRelative(x,y) { gestures.relative(x,y) }
         function onMouseButton(button,down) { gestures.fire(button,down) }
         function onScrolled(delta) { gestures.wheel(delta,false) }
@@ -260,7 +305,7 @@ ApplicationWindow {
             if (player.mapping && panel.waiting>=0) { panel.setCode(key);return }
             if (key === Qt.Key_Escape) {
                 if (player.controls.captured) player.controls.release()
-                else if (player.mapping && player.tapX >= 0) { player.tapX = -1; panel.endX=-1 }
+                else if (player.mapping && player.tapX >= 0) panel.clear()
                 else if (player.mapping) player.toggleMapping()
                 else if (player.full) player.showNormal()
                 else player.session.sendKey(4)
@@ -269,11 +314,14 @@ ApplicationWindow {
             if (player.mapping) {
                 if (player.tapX >= 0 && !panel.needsEnd && ((key >= Qt.Key_0 && key <= Qt.Key_9)
                         || (key >= Qt.Key_A && key <= Qt.Key_Z)
-                        || (key >= Qt.Key_Left && key <= Qt.Key_Down) || key === Qt.Key_Space))
-                    panel.save(key, player.manager.hub.keyName(key))
+                        || (key >= Qt.Key_Left && key <= Qt.Key_Down) || key === Qt.Key_Space)) {
+                    const code = panel.shortcut(key,modifiers)
+                    panel.save(code, player.manager.hub.keyName(code))
+                }
                 return
             }
             const modified = modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            if (modified === Qt.ControlModifier && gestures.down(key | Qt.ControlModifier,scan)) return
             if (!modified && gestures.down(key,scan)) return
             if (player.session.display)
                 player.controls.key(scan, true)
@@ -286,6 +334,7 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Escape"; enabled: player.mapping && player.tapX<0 && panel.waiting<0; onActivated: player.toggleMapping() }
     Shortcut { sequence: "F11"; onActivated: player.toggleFull() }
+    Shortcut { sequence: "Ctrl+Z"; enabled: player.mapping; onActivated: player.undo() }
     Shortcut { sequence: "Ctrl+K"; onActivated: player.toggleMapping() }
     Shortcut { sequence: "Ctrl+Shift+S"; onActivated: player.session.capture(true) }
     component QuickTool: ActionButton {
@@ -304,26 +353,35 @@ ApplicationWindow {
         anchors.fill: parent; spacing: 0
         Rectangle {
             visible: player.asking || player.mapping || toastTimer.running
-            Layout.fillWidth: true; implicitHeight: 48; color: theme.selection
+            Layout.fillWidth: true; implicitHeight: 48; color: player.mapping ? theme.panel : theme.selection
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 13; anchors.rightMargin: 10
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap
+                    visible: player.mapping && !player.asking && !toastTimer.running
+                    text: qsTranslate("Emulator","Controls editor")
+                    font.bold: true
+                }
+                Rectangle {
+                    visible: player.mapping && !player.asking && !toastTimer.running
+                    implicitWidth: 1; implicitHeight: 20; color: theme.border
+                }
+                Label {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                     text: player.asking ? qsTranslate("Emulator", "Force stop Android? You may lose unsaved changes.") :
                           toastTimer.running ? toast.text : panel.waiting>=0 ? qsTranslate("Emulator","Press a key. Esc cancels.") :
-                          player.tapX>=0 && panel.needsEnd ? qsTranslate("Emulator","Choose the end point.") : player.tapX < 0 ? qsTranslate("Emulator","Map keys (Ctrl+K)") : qsTranslate("Emulator", "Press a letter, number or arrow key to save. Esc cancels.")
+                          player.tapX>=0 && panel.needsEnd ? qsTranslate("Emulator","Choose the end point.") : player.tapX < 0 ? player.appId : qsTranslate("Emulator", "Press a key or Ctrl + digit. Esc cancels.")
                 }
                 ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Cancel"); onClicked: { player.asking = false; player.powerRequested = false } }
                 ActionButton { visible: player.asking; text: qsTranslate("Emulator", "Force stop"); danger: true; onClicked: player.stop() }
+                ActionButton {
+                    visible: !player.asking && player.mapping
+                    enabled: player.history.length > 0
+                    text: qsTranslate("Emulator","Undo")
+                    icon.name: "edit-undo"
+                    onClicked: player.undo()
+                }
                 ActionButton { visible: !player.asking && player.mapping; text: qsTranslate("Emulator", "Done"); primary: true; onClicked: player.toggleMapping() }
             }
-        }
-        Rectangle {
-            visible: player.mapping
-            Layout.fillWidth: true
-            implicitHeight: panel.implicitHeight + 14
-            color: theme.panel
-            MappingPanel { id: panel; player: player; anchors.fill: parent; anchors.margins: 7 }
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
@@ -379,7 +437,10 @@ ApplicationWindow {
                     }
                     Image {
                         anchors.fill: parent; visible: player.mapping
+                        id: preview
                         source: player.mapping ? player.session.preview : ""
+                        clip: true
+                        Rectangle { anchors.fill: parent; color: "#47122540" }
                         cache: false
                         MouseArea {
                             anchors.fill: parent
@@ -402,26 +463,59 @@ ApplicationWindow {
                             path: ({x:player.tapX,y:player.tapY,endX:panel.endX,endY:panel.endY})
                         }
                         Repeater {
-                            model: player.keys.filter(b=>b.mode==="pad")
-                            delegate: Pad {
+                            model: player.keys
+                            delegate: Item {
+                                id: marker
                                 required property var modelData
-                                binding: modelData
-                                MouseArea { anchors.fill: parent; onClicked: panel.editPad(parent.binding) }
-                            }
-                        }
-                        Repeater {
-                            model: player.keys.filter(b=>b.mode!=="pad")
-                            delegate: Button {
-                                required property var modelData
-                                x: Math.max(0, Math.min(parent.width - width, modelData.x * parent.width - width / 2))
-                                y: Math.max(0, Math.min(parent.height - height, modelData.y * parent.height - height / 2))
-                                text: modelData.label; implicitWidth: Math.max(38, contentItem.implicitWidth + 14); implicitHeight: 38
-                                palette.buttonText: theme.onAccent
-                                background: Rectangle {
-                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.78)
-                                    radius: 19; border.color: "white"; border.width: 2
+                                readonly property bool isPad: modelData.mode === "pad"
+                                readonly property bool selected: panel.selected?.key === modelData.key
+                                width: isPad ? Math.max(70, 2*modelData.amount*preview.height/100) : Math.max(28,tag.implicitWidth + 16)
+                                height: isPad ? width : 26
+                                property real shiftX: 0
+                                property real shiftY: 0
+                                x: Math.max(-width/2,Math.min(preview.width-width/2,modelData.x*preview.width-width/2+shiftX))
+                                y: Math.max(-height/2,Math.min(preview.height-height/2,modelData.y*preview.height-height/2+shiftY))
+                                z: drag.active ? 4 : selected ? 2 : 1
+                                Pad {
+                                    visible: marker.isPad
+                                    binding: marker.isPad ? marker.modelData : ({x:0,y:0,amount:1})
+                                    anchors.centerIn: parent
+                                    width: marker.width
+                                    border.color: marker.selected ? "#66ebff" : "#36a7ff"
                                 }
-                                onClicked: player.assign(modelData.key, "", 0, 0)
+                                Rectangle {
+                                    visible: !marker.isPad
+                                    anchors.fill: parent; radius: height/2
+                                    color: marker.selected ? "#b9eaff" : "#f8fbff"
+                                    border.color: marker.selected || hover.hovered ? "#239bf5" : "#8d9eb8"
+                                    border.width: marker.selected || hover.hovered ? 2 : 1
+                                    Label {
+                                        id: tag; anchors.centerIn: parent
+                                        text: marker.modelData.label
+                                        font.pixelSize: 12; font.bold: true; color: "#11223b"
+                                    }
+                                }
+                                HoverHandler { id: hover; cursorShape: Qt.OpenHandCursor }
+                                DragHandler {
+                                    id: drag
+                                    target: null
+                                    cursorShape: Qt.ClosedHandCursor
+                                    onTranslationChanged: {
+                                        if (active) {
+                                            marker.shiftX = activeTranslation.x
+                                            marker.shiftY = activeTranslation.y
+                                        }
+                                    }
+                                    onActiveChanged: if (!active) {
+                                        const dx = marker.shiftX / preview.width, dy = marker.shiftY / preview.height
+                                        marker.shiftX = marker.shiftY = 0
+                                        if (dx || dy) panel.moveMarker(marker.modelData,dx,dy)
+                                    }
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onTapped: (point,button) => button === Qt.RightButton ? panel.remove(marker.modelData) : panel.edit(marker.modelData)
+                                }
                             }
                         }
                         Rectangle {
@@ -444,9 +538,17 @@ ApplicationWindow {
                     }
                 }
             }
+            MappingPanel {
+                id: panel
+                visible: player.mapping
+                player: player
+                target: preview
+                Layout.preferredWidth: Math.min(304, Math.max(244,player.width*0.26))
+                Layout.fillHeight: true
+            }
             Item {
                 id: dock
-                visible: !player.floating && !player.full
+                visible: !player.mapping && !player.floating && !player.full
                 Layout.preferredWidth: 54
                 Layout.fillHeight: true
             }
@@ -497,7 +599,7 @@ ApplicationWindow {
         id: floatingBar
         transientParent: player
         flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-        visible: player.autoHide && player.active && player.revealed && !player.controls.captured
+        visible: !player.mapping && player.autoHide && player.active && player.revealed && !player.controls.captured
         width: 54
         height: Math.min(650, player.height - 12)
         x: player.x + player.width - width
@@ -557,7 +659,6 @@ ApplicationWindow {
                         onClicked: player.session.link.installIntegration()
                     }
                     QuickTool { icon.name: "package-x-generic"; hint: qsTranslate("Emulator","Install APK from computer"); enabled: player.ready && !player.session.link.copying; onClicked: player.machine.diskDir ? apk.open() : liveWarning.open() }
-                    QuickTool { icon.name: "folder-sync"; hint: qsTranslate("Emulator","Copy folders to Android Downloads"); visible: !!player.machine.folders?.length; enabled: player.ready && !player.session.link.copying; onClicked: player.session.link.share() }
                     QuickTool {
                         icon.name: "object-rotate-right"
                         readonly property var modes: [qsTranslate("Emulator","Follow app orientation"),qsTranslate("Emulator","Force portrait"),qsTranslate("Emulator","Force landscape")]

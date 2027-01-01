@@ -608,7 +608,7 @@ ApplicationWindow {
                                             }
                                         }
                                     }
-                                    Label { text: qsTranslate("Emulator", "Display 1   ·   ") + (root.machine.resolution || "").replace("x", " × "); padding: 12; color: root.subtle }
+                                    Label { text: qsTranslate("Emulator", "Display 1   ·   ") + (root.machine.dynamicResolution ? qsTranslate("Emulator","Dynamic resolution") : (root.machine.resolution || "").replace("x", " × ")); padding: 12; color: root.subtle }
                                 }
                             }
                             Box {
@@ -645,7 +645,7 @@ ApplicationWindow {
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 20; spacing: 12
                                 Heading { text: qsTranslate("Emulator", "Android resources") }
-                                Label { text: root.cpuLabel() + "   ·   " + (root.machine.memory || "") + qsTranslate("Emulator", " GiB of memory   ·   ") + (root.machine.resolution || "") }
+                                Label { text: root.cpuLabel() + "   ·   " + (root.machine.memory || "") + qsTranslate("Emulator", " GiB of memory   ·   ") + (root.machine.dynamicResolution ? qsTranslate("Emulator","Dynamic resolution") : (root.machine.resolution || "")) }
                                 Label { text: (root.machine.software ? qsTranslate("Emulator","Software (CPU)") : root.machine.venus ? "Venus (Vulkan) + VirGL (OpenGL)" : "VirGL") + (root.machine.internet ? qsTranslate("Emulator", "   ·   Internet enabled") : qsTranslate("Emulator", "   ·   Restricted network")) }
                                 Note { text: root.machine.diskDir ? qsTranslate("Emulator", "Virtual disk of ") + root.machine.size + qsTranslate("Emulator", " GiB. Apps and files are saved.") : qsTranslate("Emulator", "This instance uses a temporary image. Start Live to try it or install Android on a virtual disk to keep your apps.") }
                                 RowLayout {

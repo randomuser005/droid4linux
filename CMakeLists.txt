@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(droid4linux VERSION 0.3.4 LANGUAGES CXX)
+project(droid4linux VERSION 0.3.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ add_library(droid_core STATIC
     src/core/QmpClient.cpp
     src/core/Theme.cpp
 )
-qt_add_resources(droid_core guest_hooks PREFIX "/" FILES guest/venus.sh guest/arm64.sh)
+qt_add_resources(droid_core guest_hooks PREFIX "/" FILES guest/venus.sh guest/arm64.sh guest/houdini.sh)
 set(VENUS_RUNTIME "${CMAKE_CURRENT_SOURCE_DIR}/build/venus" CACHE PATH "Private NVIDIA Venus renderer")
 if(EXISTS "${VENUS_RUNTIME}/libvirglrenderer.so.1")
     qt_add_resources(droid_core venus_runtime PREFIX "/venus" BASE "${VENUS_RUNTIME}" FILES
@@ -39,7 +39,7 @@ qt_add_executable(droid4linux src/main.cpp src/core/SessionHub.h src/core/VmMana
 target_compile_definitions(droid4linux PRIVATE DROID4LINUX_VERSION="${PROJECT_VERSION}")
 target_link_libraries(droid4linux PRIVATE droid_core Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent PkgConfig::XCB)
 target_compile_options(droid4linux PRIVATE -Wall -Wextra -Wpedantic)
-qt_add_resources(droid4linux ui PREFIX "/" BASE src/ui FILES src/ui/Main.qml src/ui/LanguagePicker.qml src/ui/MappingPanel.qml src/ui/Gestures.qml src/ui/Player.qml src/ui/MachineEditor.qml src/ui/ActionButton.qml src/ui/DeviceIcon.qml)
+qt_add_resources(droid4linux ui PREFIX "/" BASE src/ui FILES src/ui/Main.qml src/ui/LanguagePicker.qml src/ui/MappingPanel.qml src/ui/ControlIcon.qml src/ui/Gestures.qml src/ui/Player.qml src/ui/MachineEditor.qml src/ui/ActionButton.qml src/ui/DeviceIcon.qml)
 set_source_files_properties("icons/box icon.png" PROPERTIES QT_RESOURCE_ALIAS "icons/box.png")
 qt_add_resources(droid4linux icons PREFIX "/" FILES guest/droid4linux-integration.apk guest/TouchBridge.dex icons/icon.png "icons/box icon.png")
 install(TARGETS droid4linux RUNTIME DESTINATION bin)

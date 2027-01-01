@@ -820,14 +820,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Encerrar agora? Você pode perder alterações não salvas.</translation>
     </message>
     <message>
-        <source>Click a point and press a key. Click a marker to remove it.</source>
-        <translation>Clique no ponto desejado e pressione uma tecla. Clique em uma marca para removê-la.</translation>
-    </message>
-    <message>
-        <source>Press a letter, number or arrow key to save. Esc cancels.</source>
-        <translation>Pressione uma letra, número ou seta para salvar. Esc cancela.</translation>
-    </message>
-    <message>
         <source>Stop</source>
         <translation>Encerrar</translation>
     </message>
@@ -960,10 +952,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>APK instalado.</translation>
     </message>
     <message>
-        <source>Files copied to Download/droid4linux.</source>
-        <translation>Arquivos copiados para Download/droid4linux.</translation>
-    </message>
-    <message>
         <source>This Android image cannot change orientation.</source>
         <translation>Esta imagem do Android não permite alterar a orientação.</translation>
     </message>
@@ -974,14 +962,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
     <message>
         <source>Installing APK…</source>
         <translation>Instalando APK…</translation>
-    </message>
-    <message>
-        <source>Choose a folder containing only regular files and directories.</source>
-        <translation>Selecione uma pasta apenas com arquivos comuns e diretórios.</translation>
-    </message>
-    <message>
-        <source>Copying files…</source>
-        <translation>Copiando arquivos…</translation>
     </message>
     <message>
         <source>Check the number of cores and memory available on this computer.</source>
@@ -1032,8 +1012,44 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Um aplicativo Android fechou porque o tradutor ARM não conseguiu traduzir uma chamada de sistema no filtro seccomp do aplicativo (PR_SET_SECCOMP).</translation>
     </message>
     <message>
-        <source>ARM64 translation fix (Bliss OS 16.9.7)</source>
-        <translation>Correção da tradução ARM64 (Bliss OS 16.9.7)</translation>
+        <source>ARM translator</source>
+        <translation>Tradutor ARM</translation>
+    </message>
+    <message>
+        <source>Image default + ARM64 fix (Bliss 16.9.7)</source>
+        <translation>Padrão da imagem + correção ARM64 (Bliss 16.9.7)</translation>
+    </message>
+    <message>
+        <source>Image default</source>
+        <translation>Padrão da imagem</translation>
+    </message>
+    <message>
+        <source>Intel Houdini (experimental)</source>
+        <translation>Intel Houdini (experimental)</translation>
+    </message>
+    <message>
+        <source>Choose ZIP…</source>
+        <translation>Escolher ZIP…</translation>
+    </message>
+    <message>
+        <source>Choose Houdini ZIP</source>
+        <translation>Escolher ZIP do Houdini</translation>
+    </message>
+    <message>
+        <source>Bliss 16.9.7 only. Use a licensed Houdini 14.0.0 com1.3 ZIP.</source>
+        <translation>Somente no Bliss 16.9.7. Use um ZIP licenciado do Houdini 14.0.0 com1.3.</translation>
+    </message>
+    <message>
+        <source>Houdini requires Bliss OS 16.9.7. Choose the image translator in instance settings.</source>
+        <translation>O Houdini requer o Bliss OS 16.9.7. Escolha o tradutor da imagem nas configurações da instância.</translation>
+    </message>
+    <message>
+        <source>Missing or unsupported Houdini ZIP. Select the verified 14.0.0 com1.3 archive or the image translator.</source>
+        <translation>ZIP do Houdini ausente ou incompatível. Selecione o arquivo verificado 14.0.0 com1.3 ou o tradutor da imagem.</translation>
+    </message>
+    <message>
+        <source>Android did not activate Houdini. Check the native bridge in the log.</source>
+        <translation>O Android não ativou o Houdini. Confira o tradutor ativo no registro.</translation>
     </message>
     <message>
         <source>Compatibility mode for older Android-x86 images</source>
@@ -1084,10 +1100,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Limpar</translation>
     </message>
     <message>
-        <source>The folder button in the player copies files into Android's Download/droid4linux folder. Only share files and clipboard text with trusted apps.</source>
-        <translation>O botão de pasta do player copia arquivos para Download/droid4linux no Android. Compartilhe arquivos e textos somente com apps confiáveis.</translation>
-    </message>
-    <message>
         <source>About droid4linux</source>
         <translation>Sobre o droid4linux</translation>
     </message>
@@ -1116,10 +1128,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Instalar APK do computador</translation>
     </message>
     <message>
-        <source>Copy shared folder to Android</source>
-        <translation>Copiar pasta compartilhada para o Android</translation>
-    </message>
-    <message>
         <source>Lock orientation to the selected screen size</source>
         <translation>Travar orientação no formato de tela selecionado</translation>
     </message>
@@ -1141,7 +1149,7 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
     </message>
     <message>
         <source>Aim, pan and shoot</source>
-        <translation>Mirar, mover a câmera e atirar</translation>
+        <translation>Mira e tiro</translation>
     </message>
     <message>
         <source>Free look</source>
@@ -1169,7 +1177,7 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
     </message>
     <message>
         <source>MOBA skill pad</source>
-        <translation>Painel de habilidades MOBA</translation>
+        <translation>Habilidade MOBA</translation>
     </message>
     <message>
         <source>Rotate</source>
@@ -1424,10 +1432,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Instalar droid4linux Integration para Bliss OS 16.9.7. Pode não funcionar em outras versões.</translation>
     </message>
     <message>
-        <source>Copy folders to Android Downloads</source>
-        <translation>Copiar pastas para Downloads do Android</translation>
-    </message>
-    <message>
         <source>Follow app orientation</source>
         <translation>Seguir orientação do aplicativo</translation>
     </message>
@@ -1594,6 +1598,90 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
     <message>
         <source>NVIDIA · Venus display compatibility enabled for this session.</source>
         <translation>NVIDIA · Compatibilidade de tela do Venus ativada nesta sessão.</translation>
+    </message>
+    <message>
+        <source>How to get Intel Houdini</source>
+        <translation>Como obter o Intel Houdini</translation>
+    </message>
+    <message>
+        <source>Houdini is proprietary. The linked community repository contains prebuilt files from Google Play Games for PC. Check that your license permits use before downloading.</source>
+        <translation>O Houdini é proprietário. O repositório da comunidade contém arquivos já compilados do Google Play Games para PC. Confira se sua licença permite o uso antes de baixar.</translation>
+    </message>
+    <message>
+        <source>1. Open the tested revision on GitHub and choose Code → Download ZIP. Keep the ZIP intact. Only version 14.0.0 com1.3 is supported.</source>
+        <translation>1. Abra a revisão testada no GitHub e clique em Code → Download ZIP. Mantenha o ZIP intacto. Só a versão 14.0.0 com1.3 é compatível.</translation>
+    </message>
+    <message>
+        <source>Open tested revision on GitHub</source>
+        <translation>Abrir revisão testada no GitHub</translation>
+    </message>
+    <message>
+        <source>2. Select Choose ZIP, save the instance and start Android. Keep the file in place. The player checks this SHA-256 at every boot.</source>
+        <translation>2. Clique em Escolher ZIP, salve a instância e inicie o Android. Mantenha o arquivo no mesmo local. O player verifica este SHA-256 a cada inicialização.</translation>
+    </message>
+    <message>
+        <source>3. Look for libhoudini.so in the player log. To switch back, stop Android and select the image translator.</source>
+        <translation>3. Procure libhoudini.so no registro do player. Para voltar ao padrão, desligue o Android e selecione o tradutor da imagem.</translation>
+    </message>
+    <message>
+        <source>Guide</source>
+        <translation>Guia</translation>
+    </message>
+    <message>
+        <source>Dynamic resolution · Fit Android to the player window</source>
+        <translation>Resolução dinâmica · Ajustar o Android ao tamanho da janela</translation>
+    </message>
+    <message>
+        <source>Dynamic resolution</source>
+        <translation>Resolução dinâmica</translation>
+    </message>
+    <message>
+        <source>Back to controls</source>
+        <translation>Voltar aos controles</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Trocar tecla</translation>
+    </message>
+    <message>
+        <source>Click a point and press a key. Drag a marker to move it or right-click to delete it.</source>
+        <translation>Clique em um ponto e pressione uma tecla. Arraste o marcador para mover ou clique com o botão direito para excluir.</translation>
+    </message>
+    <message>
+        <source>Import previous controls</source>
+        <translation>Importar controles antigos</translation>
+    </message>
+    <message>
+        <source>Add controls</source>
+        <translation>Adicionar controles</translation>
+    </message>
+    <message>
+        <source>Drag a control onto the screen or select it and click a point.</source>
+        <translation>Arraste um controle para a tela ou selecione-o e clique em um ponto.</translation>
+    </message>
+    <message>
+        <source>The active app changed. Open the editor again for this app.</source>
+        <translation>O app ativo mudou. Abra o editor novamente para editar os controles deste app.</translation>
+    </message>
+    <message>
+        <source>Waiting for the active Android app.</source>
+        <translation>Aguardando a identificação do app ativo no Android.</translation>
+    </message>
+    <message>
+        <source>Could not save the controls.</source>
+        <translation>Não foi possível salvar os controles.</translation>
+    </message>
+    <message>
+        <source>Controls editor</source>
+        <translation>Editor de controles</translation>
+    </message>
+    <message>
+        <source>Press a key or Ctrl + digit. Esc cancels.</source>
+        <translation>Pressione uma tecla ou Ctrl + número. Esc cancela.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Desfazer</translation>
     </message>
 </context>
 </TS>

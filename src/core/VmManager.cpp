@@ -336,6 +336,9 @@ void VmManager::checkGuest()
     label = QCoreApplication::translate("Emulator", "Running");
     append(QCoreApplication::translate("Emulator", "Boot confirmed by ADB in %1 s").arg(elapsed.elapsed() / 1000.0, 0, 'f', 1));
     append(result);
+    if (vm.options.value("armTranslator") == "houdini" && !vm.options.value("legacy").toBool()
+        && !result.contains("NativeBridge: libhoudini.so"))
+        append(QCoreApplication::translate("Emulator", "Android did not activate Houdini. Check the native bridge in the log."));
     emit changed();
     const auto devices = result.split('\n').filter(QRegularExpression("^Vulkan: "));
     const bool vulkan = std::any_of(devices.begin(), devices.end(), Venus::accelerated);

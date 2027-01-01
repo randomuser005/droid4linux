@@ -31,7 +31,7 @@ public:
     Q_INVOKABLE QVariantList devices(const QString &type) const { return Host::devices(type); }
     Q_INVOKABLE void grantUsb(const QString &id);
     Q_INVOKABLE bool floating(const QString &id, bool value);
-    Q_INVOKABLE bool bindControl(const QString &id, const QVariantMap &binding);
+    Q_INVOKABLE bool saveControls(const QString &id, const QString &package, const QVariantList &keys);
     explicit MachineStore(const QString &directory);
     ~MachineStore() override {
         if (downloading()) {
@@ -53,7 +53,7 @@ public:
     Q_INVOKABLE QString save(const QString &id, const QVariantMap &values);
     Q_INVOKABLE bool setDefault(const QString &id);
     Q_INVOKABLE bool remove(const QString &id);
-    Q_INVOKABLE bool mapKey(const QString &id, int key, const QString &label, double x, double y);
+
     Q_INVOKABLE bool snapshot(const QString &id, const QString &label);
     Q_INVOKABLE bool restore(const QString &id, int index);
     Q_INVOKABLE QString localPath(const QUrl &url) const { return url.toLocalFile(); }

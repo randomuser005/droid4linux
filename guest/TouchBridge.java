@@ -1,5 +1,6 @@
 // A per-VM app_process helper. Its only transport is the owning adb shell's stdin/stdout.
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.graphics.Point;
 import android.os.IBinder;
 import android.os.Looper;
@@ -24,6 +25,19 @@ public final class TouchBridge {
     private static Class<?> clipInterface;
     private static Method inject;
     private static Display display;
+    private static Object tasks;
+    private static Method focusedTask;
+
+    // Only report the package on top. No task history or activity arguments.
+    private static String foreground() throws Exception {
+        if (tasks == null) {
+            tasks = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            focusedTask = Class.forName("android.app.IActivityTaskManager").getMethod("getFocusedRootTaskInfo");
+        }
+        Object task = focusedTask.invoke(tasks);
+        ComponentName top = task == null ? null : (ComponentName)task.getClass().getField("topActivity").get(task);
+        return top == null ? "-" : top.getPackageName();
+    }
 
     private static void touch(String op, int id, float x, float y) throws Exception {
         int index = contacts.indexOf(id), action;
@@ -97,7 +111,9 @@ public final class TouchBridge {
         while ((line = reader.readLine()) != null) {
             String[] a = line.split(" ");
             try {
-                if (a[0].equals("clear")) {
+                if (a[0].equals("app")) {
+                    System.out.println("app " + foreground());
+                } else if (a[0].equals("clear")) {
                     while (!contacts.isEmpty()) touch("up",contacts.get(0),0,0);
                 } else if (a[0].equals("set")) {
                     String value = new String(Base64.decode(a[1],Base64.DEFAULT),"UTF-8");

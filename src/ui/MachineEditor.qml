@@ -9,6 +9,8 @@ Dialog {
     property var profile: ({})
     property string image
     property string edition
+    property string houdiniZip
+    readonly property bool useHoudini: !legacy.checked && translator.currentIndex === 2
     required property var hub
     property var folders: []
     property var usbs: []
@@ -39,6 +41,41 @@ Dialog {
         ToolTip.text: currentText
     }
     component Hint: Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: theme.subtleText }
+    Dialog {
+        id: houdiniGuide
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(530, parent.width - 24)
+        title: qsTranslate("Emulator","How to get Intel Houdini")
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: qsTranslate("Emulator","Houdini is proprietary. The linked community repository contains prebuilt files from Google Play Games for PC. Check that your license permits use before downloading.")
+            }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: qsTranslate("Emulator","1. Open the tested revision on GitHub and choose Code → Download ZIP. Keep the ZIP intact. Only version 14.0.0 com1.3 is supported.")
+            }
+            ActionButton {
+                text: qsTranslate("Emulator","Open tested revision on GitHub")
+                icon.name: "internet-services"
+                onClicked: Qt.openUrlExternally("https://github.com/supremegamers/vendor_intel_proprietary_houdini/tree/2f8f088671182e17e67321e098e8411a3972a628")
+            }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: qsTranslate("Emulator","2. Select Choose ZIP, save the instance and start Android. Keep the file in place. The player checks this SHA-256 at every boot.")
+            }
+            TextField {
+                Layout.fillWidth: true; readOnly: true; selectByMouse: true
+                font.family: "monospace"; font.pixelSize: 11
+                text: "2e82cdc88ddc4d418f7fb861aeebb7c49c83a91b97f57da10510b5e1146a4ed5"
+            }
+            Hint { text: qsTranslate("Emulator","3. Look for libhoudini.so in the player log. To switch back, stop Android and select the image translator.") }
+        }
+    }
     function edit(row) {
         profile = row || {}
         tabs.currentIndex = 0
@@ -52,13 +89,15 @@ Dialog {
         scan()
         ram.value = Math.min(profile.memory || 4,store.maxMemory)
         cores.value = Math.min(profile.cores || 4,store.maxCores)
+        dynamicSize.checked = !!profile.dynamicResolution
         resolution.currentIndex = Math.max(0, store.resolutions.indexOf(profile.resolution))
         gpu.currentIndex = profile.software ? 2 : profile.venus ? 1 : 0
         vram.currentIndex = Math.max(0, vram.model.indexOf(String(profile.vram || (profile.venus ? 2048 : 256))))
         for (let d of [adapter, microphone, camera, pointerDevice]) d.refresh()
         network.checked = profile.internet !== false
         legacy.checked = !!profile.legacy
-        arm64Compat.checked = profile.arm64Compat !== false
+        translator.currentIndex = profile.armTranslator === "houdini" ? 2 : profile.arm64Compat === false ? 1 : 0
+        houdiniZip = profile.houdiniZip || ""
         clipboard.checked = !!profile.clipboard
         feedback.text = ""
         open()
@@ -102,7 +141,7 @@ Dialog {
             currentIndex: tabs.currentIndex
             Layout.preferredHeight: 364
             ColumnLayout {
-                spacing: 10
+                spacing: 7
                 Label { text: qsTranslate("Emulator","What would you like to call this instance?") }
                 TextField {
                     id: name; Layout.fillWidth: true; maximumLength: 60
@@ -139,16 +178,48 @@ Dialog {
                 }
                 Hint { visible: !editor.profile.diskDir; text: qsTranslate("Emulator","FOSS excludes Google Play. Both downloads are archived Android 13 images. Use a trusted local ISO for other versions.") }
                 CheckBox { id: legacy; text: qsTranslate("Emulator","Compatibility mode for older Android-x86 images") }
-                CheckBox {
-                    id: arm64Compat
+                RowLayout {
                     enabled: !legacy.checked
-                    text: qsTranslate("Emulator","ARM64 translation fix (Bliss OS 16.9.7)")
+                    Label { text: qsTranslate("Emulator","ARM translator") }
+                    ComboBox {
+                        id: translator
+                        Layout.fillWidth: true
+                        model: [qsTranslate("Emulator","Image default + ARM64 fix (Bliss 16.9.7)"),
+                                qsTranslate("Emulator","Image default"),
+                                qsTranslate("Emulator","Intel Houdini (experimental)")]
+                    }
+                    ActionButton {
+                        visible: editor.useHoudini
+                        text: qsTranslate("Emulator","Guide")
+                        hint: qsTranslate("Emulator","How to get Intel Houdini")
+                        onClicked: houdiniGuide.open()
+                    }
+                    ActionButton {
+                        visible: editor.useHoudini
+                        text: qsTranslate("Emulator","Choose ZIP…")
+                        onClicked: {
+                            const file = editor.store.localPath(editor.hub.pickFile(qsTranslate("Emulator","Choose Houdini ZIP"),"Houdini (*.zip *.ZIP)"))
+                            if (file) editor.houdiniZip = file
+                        }
+                    }
+                }
+                Hint {
+                    visible: editor.useHoudini
+                    textFormat: Text.PlainText
+                    text: qsTranslate("Emulator","Bliss 16.9.7 only. Use a licensed Houdini 14.0.0 com1.3 ZIP.")
+                          + (editor.houdiniZip ? " " + editor.houdiniZip.split("/").pop() : "")
+                    maximumLineCount: 2
+                    elide: Text.ElideMiddle
+                    ToolTip.visible: zipHover.hovered && !!editor.houdiniZip
+                    ToolTip.text: editor.houdiniZip
+                    HoverHandler { id: zipHover }
                 }
                 Item { Layout.fillHeight: true }
             }
             ColumnLayout {
+                spacing: 3
                 GridLayout {
-                    columns: 2; columnSpacing: 14; rowSpacing: 7; Layout.fillWidth: true
+                    columns: 2; columnSpacing: 14; rowSpacing: 4; Layout.fillWidth: true
                     Label { text: qsTranslate("Emulator","Memory (GiB)") }
                     Label { text: qsTranslate("Emulator","Processor cores") }
                     SpinBox { id: ram; from: 2; to: Math.max(2,editor.store.maxMemory); Layout.fillWidth: true; editable: true }
@@ -177,6 +248,10 @@ Dialog {
                         readonly property var values: [0,120,160,180,200,213,240,280,320,360,400,420,480,560,640]
                         model: values.map(d=>d ? String(d) : qsTranslate("Emulator","Automatic"))
                     }
+                }
+                CheckBox {
+                    id: dynamicSize
+                    text: qsTranslate("Emulator","Dynamic resolution · Fit Android to the player window")
                 }
                 CheckBox { id: network; text: qsTranslate("Emulator","Allow access to the internet and local network") }
                 Hint { text: qsTranslate("Emulator","Venus requests Vulkan on compatible Android images. Check the log for the detected device. OpenGL still uses VirGL. Software uses the CPU.") }
@@ -285,11 +360,13 @@ Dialog {
             ActionButton {
                 text: editor.profile.id ? qsTranslate("Emulator","Save") : qsTranslate("Emulator","Create instance")
                 primary: true
-                enabled: name.text.trim().length > 0 && !!editor.image && !editor.store.downloading && !editor.authorizing && !editor.blocked && editor.store.maxMemory >= 2
+                enabled: name.text.trim().length > 0 && !!editor.image && !editor.store.downloading && !editor.authorizing && !editor.blocked && editor.store.maxMemory >= 2 && (!editor.useHoudini || !!editor.houdiniZip)
                 onClicked: {
                     const key = editor.store.save(editor.profile.id || "", {name: name.text, iso: editor.image,
-                        edition: editor.edition, memory: ram.value, cores: cores.value, legacy: legacy.checked, arm64Compat: arm64Compat.checked,
-                        resolution: resolution.currentText, venus: gpu.currentIndex===1, software: gpu.currentIndex===2,
+                        edition: editor.edition, memory: ram.value, cores: cores.value, legacy: legacy.checked,
+                        arm64Compat: translator.currentIndex === 0, armTranslator: editor.useHoudini ? "houdini" : "image",
+                        houdiniZip: editor.houdiniZip,
+                        resolution: resolution.currentText, dynamicResolution: dynamicSize.checked, venus: gpu.currentIndex===1, software: gpu.currentIndex===2,
                         internet: network.checked, vram: Number(vram.currentText), gpu: adapter.enabled ? adapter.currentValue : "",
                         mic: microphone.currentValue, mouse: pointerDevice.currentValue, usbs: editor.usbs, refresh: editor.rates[refresh.currentIndex], density: density.values[density.currentIndex], camera: camera.currentValue,
                         folders: editor.folders, clipboard: clipboard.checked})

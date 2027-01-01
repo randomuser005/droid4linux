@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QTimer>
 #include <QUrl>
+#include <QSize>
 #include <memory>
 
 // One adb transport per VM. Never run an unqualified command on a connected phone.
@@ -17,6 +18,8 @@ class GuestLink : public QObject
     Q_PROPERTY(int hz MEMBER hz NOTIFY stats)
     Q_PROPERTY(bool portrait MEMBER portrait NOTIFY stats)
     Q_PROPERTY(int rotation MEMBER rotation NOTIFY stats)
+    Q_PROPERTY(QString activePackage READ activePackage NOTIFY packageChanged)
+    Q_PROPERTY(double logicalAspect READ logicalAspect NOTIFY stats)
     Q_PROPERTY(bool focused MEMBER focused)
     Q_PROPERTY(bool copying READ copying NOTIFY changed)
   public:
@@ -30,7 +33,9 @@ class GuestLink : public QObject
     Q_INVOKABLE void contact(int id, double x, double y, bool down);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void installApk(const QUrl &file);
-    Q_INVOKABLE void share();
+    QString activePackage() const { return currentPackage; }
+    double logicalAspect() const { return logical.isEmpty() ? 0 : double(logical.width()) / logical.height(); }
+    Q_INVOKABLE void resizeDisplay(int width, int height);
     Q_INVOKABLE void installIntegration();
     Q_INVOKABLE void rotate(int mode);
   signals:
@@ -38,6 +43,7 @@ class GuestLink : public QObject
     void changed();
     void stats();
     void aspectChanged();
+    void packageChanged();
     void unsupportedArmSyscall();
 
   private:
@@ -46,12 +52,16 @@ class GuestLink : public QObject
     void sync();
     void check();
     void measured();
-    void applySize(bool vertical);
+    void applySize();
+    int appOrientation = 0;
     void integration(const QByteArray &status);
-    void copyNext();
+    void setPackage(const QString &package);
+    QString currentPackage;
+    QSize viewport, logical;
+    bool dynamicResolution = false, sizePending = false, taskService = false;
+    QTimer appTimer;
     QString serial, remote, runtimePath, displaySize;
     QVariantList folders;
-    QStringList queue, destinations;
     std::unique_ptr<SharedFiles> shares;
     QProcess files, probe;
     QTimer telemetry;

@@ -7,12 +7,12 @@ Run Android on an x86-64 Linux desktop with QEMU and KVM. The instance manager k
 > [!IMPORTANT]
 > **Choose Install Android to keep your apps and files.** Live mode discards changes when you restart or shut down. Installing the Linux application only prepares the emulator and the Android image.
 
-## What's new in [0.3.4](https://github.com/randomuser005/droid4linux/releases/tag/v0.3.4)
+## What's new in [0.3.6](https://github.com/randomuser005/droid4linux/releases/tag/v0.3.6)
 
-- Configure graphics, refresh rate, DPI, USB devices and [Linux folders](#access-linux-folders-from-android) separately for each instance. You can also [expand an installed disk](#storage-and-snapshots).
-- Use [multi-touch controls](docs/Controls.md), mouse aiming and keyboard mappings in the player. The FPS overlay measures Android display updates.
-- Try experimental Vulkan through Venus on supported hardware. The release includes a display fix for NVIDIA on the reference Bliss OS images.
-- The [ARM64 compatibility fix](#arm64-apps-on-bliss-os-1697) addresses a startup crash. **Free Fire still closes after reaching the lobby** on the tested setup.
+- Press **Ctrl+K** to [edit controls for the foreground Android app](docs/Controls.md). Each instance keeps its own set of app maps. Use **Import previous controls** to bring older bindings into an app.
+- Enable **Dynamic resolution** in **Hardware** to resize Android with the player.
+- Choose the [ARM translator](#arm64-apps-on-bliss-os-1697) per instance. The experimental Intel Houdini option includes a setup guide and requires an authorized local ZIP.
+- Open [Linux folders](#access-linux-folders-from-android) directly in Android Files. The player no longer has a separate copy-to-Downloads button.
 
 **Upgrading from 0.2.2 or earlier?** Close the manager and all players, back up your [data directory](#storage-and-snapshots), then run the new installer AppImage once. Select your existing Android edition or ISO. The installer keeps your instances and virtual disks. Automatic updates cover the emulator only. Running the AppImage also updates the installer helper and bundled Qt runtime.
 
@@ -63,19 +63,23 @@ Click **New instance** or **Settings**. The four tabs keep the settings for this
 
 ### ARM64 apps on Bliss OS 16.9.7
 
-Under **Android image**, **ARM64 translation fix** is enabled by default. It addresses a startup crash when an ARM64 thread reconnects to Java during cleanup. Restart Android after changing it. The player log shows the native bridge and version. `ARM64: droid4linux JNI` confirms that Android mounted the compatibility copy for this session.
+Stop Android and open **Settings → Android image → ARM translator** for the instance. Existing profiles keep their previous preference. Restart Android to apply a change. Compatibility mode for older images disables the selector.
 
-The fix requires the reference boot image and the matching 64-bit translator. It works independently of VirGL and Venus. Legacy mode skips it. Turning it off restores the original translator on the next boot. The Android system image and installed APKs stay unchanged.
-
-On Bliss OS 16.9.7 GApps with Android 13 and `libndk_translation.so` 0.2.3, ARM64 compatibility varied by app.
-
-| App | Observed behavior |
+| Option | Behavior |
 | --- | --- |
-| Pou 3D 1.0.107 | Stayed in the foreground and continued rendering throughout a 151-second test. |
-| Free Fire 1.135.1 | Reached the lobby, then closed about 32–34 seconds after launch with both VirGL and Venus. |
-| [Filter test app](tests/Arm64Filter/) | The architecture check passed on x86-64 and triggered the same error message on ARM64, including with the original Bliss OS translator. |
+| Image default + ARM64 fix | The default for new instances. Addresses a startup crash when an ARM64 thread reconnects to Java during cleanup. The fix requires the reference boot image and matching 64-bit translator. |
+| Image default | Uses the original translator provided by the Android image. |
+| Intel Houdini (experimental) | Loads the verified local package for this session on Bliss OS 16.9.7. Compatibility depends on the app and CPU. |
 
-If an app closes and the player log mentions `PR_SET_SECCOMP`, the ARM translator could not process a system call filter requested by the app. The message alone does not identify which comparison failed. See [ARM64 verification](docs/F0.md#034-arm64-verification) for the test procedure and results.
+The player log shows the active native bridge. `ARM64: droid4linux JNI` confirms the temporary compatibility copy is mounted. The fix works with VirGL and Venus. The Android system image and installed APKs stay unchanged.
+
+If an app closes and the log mentions `PR_SET_SECCOMP`, the translator could not process a system call filter. See [ARM64 verification](docs/F0.md#034-arm64-verification) for a standalone diagnostic.
+
+#### Setting up Intel Houdini
+
+Houdini is proprietary. Select **Guide** next to **Choose ZIP…** to see the tested revision, verification details and steps for switching back. Supply your own authorized ZIP using **Choose ZIP…** and keep it at the selected path. The manager checks the archive at every boot. It accepts only the tested [14.0.0 com1.3 revision](https://github.com/supremegamers/vendor_intel_proprietary_houdini/tree/2f8f088671182e17e67321e098e8411a3972a628) with SHA-256 `2e82cdc88ddc4d418f7fb861aeebb7c49c83a91b97f57da10510b5e1146a4ed5`. The installer does not include or download this package.
+
+Save and start Android. Check the log for `NativeBridge: libhoudini.so`. The libraries are mounted temporarily, without the NDK-specific startup fix. To revert, select either image option and restart Android. A missing or changed ZIP blocks startup until you choose a valid package or switch back.
 
 ### Connect devices and install apps
 
@@ -98,7 +102,7 @@ If an app closes and the player log mentions `PR_SET_SECCOMP`, the ARM translato
 | Read only | Android can browse, open and copy files. Changes to the originals are denied. |
 | Full access | Android can create, change, rename and delete files as your Linux user. Use a dedicated directory and keep backups. |
 
-The player also has a **Copy folders to Android Downloads** button for independent copies under `Download/droid4linux`. Those copies survive revoking access. The live provider skips symbolic links and limits each directory listing to 4,096 entries. Use trusted guest software. The player checks the APK digest and the Android service checks the client UID. For a custom APK, replace `guest/droid4linux-integration.apk` and rebuild the player.
+To keep an independent copy, use Android Files to copy individual files into Downloads. Revoking access leaves any copies you already made intact. The live provider skips symbolic links and limits each directory listing to 4,096 entries. Use trusted guest software. The player checks the APK digest and the Android service checks the client UID. For a custom APK, replace `guest/droid4linux-integration.apk` and rebuild the player.
 
 ![Shared folders in the Android Files picker](docs/linux-folders.png)
 
@@ -108,7 +112,9 @@ The rotation control cycles through forced portrait, forced landscape and automa
 
 **Hardware → Refresh rate** sets the video mode at boot on Bliss OS 16.9.7. Automatic follows the player screen's refresh rate. Older builds and compatibility mode may ignore the requested mode. The overlay shows the observed Android Hz. A game or physical monitor can still limit the frame rate.
 
-For a sharp picture, set **Screen size** to your monitor resolution and use F11. In full screen the sidebar floats over the display at the right edge. **Interface size (DPI)** changes the size of text and app controls. Start with Automatic and try 240 DPI for larger controls at 1080p. Restart Android to apply hardware changes.
+**Hardware → Dynamic resolution** is optional and off by default. When the player stops resizing, it adjusts the Android logical display to the available window area in physical pixels, excluding the pinned sidebar. F11 uses the full screen. The boot resolution stays fixed. App orientation requests and manual rotation take priority. Android may restart an activity when its size changes. Disable this option for apps that need a fixed layout.
+
+For a sharp picture at a fixed size, set **Screen size** to your monitor resolution and use F11. In full screen the sidebar floats over the display at the right edge. **Interface size (DPI)** changes the size of text and app controls. Start with Automatic and try 240 DPI for larger controls at 1080p. Restart Android to apply hardware changes.
 
 If QEMU crashes, the manager selects the affected instance and opens its **Log** tab. For temporary sessions the manager keeps a copy of the failure log. Closing the player while the manager is open pauses the VM and its audio. Choose **Show screen** to continue. A manual pause stays in effect until you resume.
 
@@ -126,9 +132,9 @@ If QEMU crashes, the manager selects the affected instance and opens its **Log**
 
 Click inside the player to type with your keyboard. For the embedded display the player sends key presses and releases through QEMU's control connection. Choose a matching physical keyboard layout in Android settings.
 
-To map a key, press Ctrl+K, click a location on the frozen preview, then press a letter, digit, arrow or Space. Click a marker to remove it. Select **Done** to resume normal input. A mapped key presses the selected point until you release the key. The [control guide](docs/Controls.md) covers D-pads, mouse aiming, MOBA controls, two-finger zoom, scripts, tilt and more. The touch service supports simultaneous inputs and stops gestures on focus loss. Remove a mapping to type that character again. Key mappings belong to the instance. Direct ISO sessions keep mappings only until you close them.
+Open an Android app and press **Ctrl+K**. Check the active package in the header. Drag a control from the right panel onto the preview and press a key when prompted. Click a marker to edit it, drag to move it, or right-click to delete it. **Ctrl+Z** undoes a change. Select **Done** to resume. See the [control guide](docs/Controls.md) for D-pads, mouse aiming, multi-touch gestures and importing earlier maps.
 
-![A saved H key mapping on the Android search field](docs/mapping.png)
+![App-specific keyboard controls in the player](docs/mapping.png)
 
 ### Mouse and sidebar
 
@@ -219,10 +225,10 @@ iso="$HOME/Downloads/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20241011.iso"
 DROID4LINUX_TEST_ISO="$iso" ctest --test-dir build --output-on-failure
 ```
 
-The optional ISO test creates and checks a temporary 8 GiB virtual disk and exercises snapshot restore. It needs free working space in the build directory. The boot verification command requires a graphical session, KVM and ADB. See [validation and troubleshooting](docs/F0.md) for the boot checks, GPU limitations and ADB commands.
+The optional ISO test creates and checks a temporary 8 GiB virtual disk and exercises snapshot restore. It needs free working space in the build directory. To exercise the verified Houdini path as well, set `DROID4LINUX_TEST_HOUDINI` to the absolute path of your ZIP alongside `DROID4LINUX_TEST_ISO`. The boot verification command requires a graphical session, KVM and ADB. See [validation and troubleshooting](docs/F0.md) for the boot checks, GPU limitations and ADB commands.
 
 The bundled Android touch helper and its build instructions are described in [Controls](docs/Controls.md). To package a portable build, check out the installer alongside this project. Set `QT_ROOT`, `APPIMAGETOOL` and `RUNTIME` as described in the installer guide. Run `bash packaging/release.sh`. The installer’s `dist/` directory receives the AppImage, the native update binary, the Android integration APK and `SHA256SUMS`.
 
 ## Current scope
 
-The reference system used QEMU 11.2 and an NVIDIA GeForce RTX 4060 Ti. Both Bliss OS 16.9.7 FOSS and GApps reported Vulkan 1.3 through Venus. Tests covered 32-bit and 64-bit Vulkan image readback and presentation. See [graphics test results](docs/F0.md#033-local-verification) and [ARM64 app results](#arm64-apps-on-bliss-os-1697). Other GPU vendors, physical cameras and microphones, and other Android images still need validation.
+The reference system used QEMU 11.2 and an NVIDIA GeForce RTX 4060 Ti. Both Bliss OS 16.9.7 FOSS and GApps reported Vulkan 1.3 through Venus. Tests covered 32-bit and 64-bit Vulkan image readback and presentation. See [graphics test results](docs/F0.md#033-local-verification) and [ARM64 compatibility](#arm64-apps-on-bliss-os-1697). Other GPU vendors, physical cameras and microphones, and other Android images still need validation.

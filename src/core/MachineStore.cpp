@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include "MachineStore.h"
+#include "GuestDisplay.h"
 #include "VirtualDisk.h"
 #include <QtConcurrentRun>
 
@@ -19,8 +20,8 @@ QVariantMap readObject(const QString &path)
     return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
 }
 
-const QStringList hardware{"memory", "cores", "resolution", "venus", "internet", "software",
-    "gpu", "vram", "usbs", "camera", "mic", "folders", "clipboard", "legacy", "arm64Compat", "refresh", "density", "mouse"};
+const QStringList hardware{"memory", "cores", "resolution", "dynamicResolution", "venus", "internet", "software",
+    "gpu", "vram", "usbs", "camera", "mic", "folders", "clipboard", "legacy", "arm64Compat", "armTranslator", "houdiniZip", "refresh", "density", "mouse"};
 
 void migrateDevices(QVariantMap &row)
 {
@@ -266,11 +267,6 @@ bool MachineStore::remove(const QString &id)
     return false;
 }
 
-bool MachineStore::mapKey(const QString &id, int key, const QString &label, double x, double y)
-{
-    return bindControl(id, {{"key",key},{"label",label},{"x",x},{"y",y}});
-}
-
 void MachineStore::grantUsb(const QString &id)
 {
     // Obtain a fresh device node from sysfs. Never accept an arbitrary path from a profile.
@@ -302,24 +298,31 @@ bool MachineStore::floating(const QString &id, bool value)
     return replace(row);
 }
 
-bool MachineStore::bindControl(const QString &id, const QVariantMap &binding)
+bool MachineStore::saveControls(const QString &id, const QString &package, const QVariantList &keys)
 {
-    const auto key = binding["key"].toInt();
-    const auto x = binding["x"].toDouble(), y = binding["y"].toDouble();
-    const auto label = binding["label"].toString();
     auto row = find(id);
-    if (row.isEmpty() || key <= 0 || !std::isfinite(x) || !std::isfinite(y))
+    if (row.isEmpty() || !GuestDisplay::validPackage(package))
         return false;
-    auto keys = row["keys"].toList();
-    for (int i = keys.size() - 1; i >= 0; --i)
-        if (keys[i].toMap()["key"].toInt() == key)
-            keys.removeAt(i);
-    if (!label.isEmpty()) {
-        if (x < 0 || y < 0 || x > 1 || y > 1)
+    QSet<int> used;
+    for (const auto &entry : keys) {
+        const auto binding = entry.toMap();
+        const auto key = binding.value("key").toInt();
+        if (key <= 0 || used.contains(key) || binding.value("label").toString().isEmpty())
             return false;
-        keys.append(binding);
+        used.insert(key);
+        for (auto axis : {"x", "y"}) {
+            bool ok = false;
+            const auto value = binding.value(axis).toDouble(&ok);
+            if (!ok || !std::isfinite(value) || value < 0 || value > 1)
+                return false;
+        }
     }
-    row["keys"] = keys;
+    auto maps = row.value("appKeys").toMap();
+    if (keys.isEmpty())
+        maps.remove(package);
+    else
+        maps[package] = keys;
+    row["appKeys"] = maps;
     return replace(row);
 }
 
@@ -354,7 +357,7 @@ bool MachineStore::restore(const QString &id, int index)
         if (!error.isEmpty())
             return fail(error);
     }
-    for (const auto &key : hardware + QStringList{"keys", "floating"}) {
+    for (const auto &key : hardware + QStringList{"keys", "appKeys", "floating"}) {
         // A snapshot must never reinstate revoked host access.
         if (QStringList{"folders","usbs","mouse","mic","camera","clipboard"}.contains(key)) continue;
         row.remove(key);

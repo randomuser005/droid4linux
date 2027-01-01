@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 
 namespace {
@@ -32,7 +33,9 @@ QStringList QemuLauncher::bootHooks() const
         return hooks;
     if (venus && !options.value("software").toBool())
         hooks << "venus";
-    if (options.value("arm64Compat", true).toBool())
+    if (options.value("armTranslator") == "houdini")
+        hooks << "houdini";
+    else if (options.value("arm64Compat", true).toBool())
         hooks << "arm64";
     return hooks;
 }
@@ -48,12 +51,16 @@ QString QemuLauncher::prepareInitrd() const
     const auto destination = compatInitrd();
     if (destination.isEmpty())
         return {};
+    const auto hooks = bootHooks();
+    const bool houdini = hooks.contains("houdini");
+    const auto unsupported = houdini ? QCoreApplication::translate("Emulator",
+        "Houdini requires Bliss OS 16.9.7. Choose the image translator in instance settings.") : QString();
     const auto initrd = (diskDir.isEmpty() ? runtime : diskDir) + "/initrd.img";
     // Both official 16.9.7 editions use the same initrd. Other releases
     // keep their own boot logic and drivers, even if the filename matches.
     QFile source(initrd);
     if (source.size() != 8492807)
-        return {};
+        return unsupported;
     const auto error = QCoreApplication::translate("Emulator", "Could not prepare the temporary Android boot image. Check the runtime directory.");
     if (!source.open(QIODevice::ReadOnly))
         return error;
@@ -62,9 +69,24 @@ QString QemuLauncher::prepareInitrd() const
         return error;
     if (QCryptographicHash::hash(image, QCryptographicHash::Sha256).toHex() !=
         "f350030b9056d550daa9ea3a96ab0d91c7115c1052699fdfe0a500f0fc27ba23")
-        return {};
+        return unsupported;
+    if (houdini) {
+        // The ZIP becomes part of early guest boot. Accept only the tested
+        // revision and append the very bytes we verified, never a second read.
+        QFile file(options.value("houdiniZip").toString());
+        constexpr qint64 size = 75152963;
+        const auto invalid = QCoreApplication::translate("Emulator",
+            "Missing or unsupported Houdini ZIP. Select the verified 14.0.0 com1.3 archive or the image translator.");
+        if (!QFileInfo(file).isFile() || file.size() != size || !file.open(QIODevice::ReadOnly))
+            return invalid;
+        const auto zip = file.read(size);
+        if (zip.size() != size || QCryptographicHash::hash(zip, QCryptographicHash::Sha256).toHex() !=
+            "2e82cdc88ddc4d418f7fb861aeebb7c49c83a91b97f57da10510b5e1146a4ed5")
+            return invalid;
+        entry(image, "houdini.zip", zip);
+    }
     QByteArray script;
-    for (const auto &name : bootHooks()) {
+    for (const auto &name : hooks) {
         QFile hook(":/guest/" + name + ".sh");
         if (!hook.open(QIODevice::ReadOnly))
             return error;

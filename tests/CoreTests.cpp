@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "SharedFiles.h"
 #include "FrameMeter.h"
+#include "GuestDisplay.h"
 #include "VirtualDisk.h"
 #include "Venus.h"
 
@@ -15,6 +16,17 @@
 class CoreTests : public QObject {
     Q_OBJECT
 private slots:
+    void guestDisplay()
+    {
+        QCOMPARE(GuestDisplay::fit({1201,743},0), QSize(1200,742));
+        QCOMPARE(GuestDisplay::fit({1201,743},1), QSize(742,1200));
+        QCOMPARE(GuestDisplay::fit({720,1280},0), QSize(720,1280));
+        QCOMPARE(GuestDisplay::fit({720,1280},2), QSize(1280,720));
+        QCOMPARE(GuestDisplay::fit({7680,4320},0), QSize(3840,2160));
+        QCOMPARE(GuestDisplay::resumedPackage("  topResumedActivity=ActivityRecord{c031 u0 com.example.test/.Main t12}"), "com.example.test");
+        QCOMPARE(GuestDisplay::resumedPackage("mResumedActivity: ActivityRecord{f1 u11 com.other/app.Screen t2}"), "com.other");
+        QVERIFY(GuestDisplay::resumedPackage("mResumedActivity: null").isEmpty());
+    }
     void frameStats()
     {
         QCOMPARE(FrameMeter::total(" Total frames count: 457\n Total frames count: 3\n"),457);
@@ -96,7 +108,7 @@ private slots:
         QVERIFY(!first.isEmpty());
         QVERIFY(store.floating(first,true));
         QVariantMap binding{{"mode","repeat"},{"key",Qt::Key_T},{"x",.4},{"y",.5},{"amount",5},{"label","T"}};
-        QVERIFY(store.bindControl(first,binding));
+        QVERIFY(store.saveControls(first,"com.test.app",{binding}));
         QVERIFY(store.snapshot(first,"Initial"));
         profile["clipboard"]=false;
         profile["vram"]=128;
@@ -104,18 +116,26 @@ private slots:
         profile.remove("folder");
         profile["folders"]=QVariantList{};
         profile["refresh"]=90;
+        profile["dynamicResolution"]=true;
         QVERIFY(!store.save(first,profile).isEmpty());
         profile["name"]="Second";
         profile["arm64Compat"]=false;
+        profile["armTranslator"]="houdini";
+        profile["houdiniZip"]=temp.filePath("Houdini 14.zip");
         auto second=store.save("",profile);
         QVERIFY(!second.isEmpty());
         QVERIFY(store.restore(first,0));
         MachineStore saved(temp.path());
-        QCOMPARE(saved.find(first)["keys"].toList().first().toMap()["amount"].toInt(),5);
+        QCOMPARE(saved.find(first)["appKeys"].toMap()["com.test.app"].toList().first().toMap()["amount"].toInt(),5);
         QVERIFY(saved.find(first)["folders"].toList().isEmpty());
+        QVERIFY(saved.find(second)["dynamicResolution"].toBool());
+        QVERIFY(!saved.find(first)["dynamicResolution"].toBool());
         QCOMPARE(saved.find(second)["refresh"].toInt(),90);
         QVERIFY(saved.find(first).value("arm64Compat",true).toBool());
         QCOMPARE(saved.find(second).value("arm64Compat",true).toBool(),false);
+        QVERIFY(!saved.find(first).contains("houdiniZip"));
+        QCOMPARE(saved.find(second).value("armTranslator").toString(), "houdini");
+        QCOMPARE(saved.find(second).value("houdiniZip"), profile.value("houdiniZip"));
         QCOMPARE(saved.find(first)["vram"].toInt(),512);
         QVERIFY(!saved.find(first)["clipboard"].toBool());
         QVERIFY(saved.find(first)["floating"].toBool());
@@ -153,16 +173,27 @@ private slots:
         profile["name"] = "Second";
         const auto second = store.save("", profile);
         QVERIFY(store.setDefault(second));
-        QVERIFY(store.mapKey(second, Qt::Key_X, "X", .25, .75));
-        QVERIFY(!store.mapKey(second, Qt::Key_X, "X", 1.1, .75));
+        QVariantMap binding{{"key",Qt::Key_X},{"label","X"},{"x",.25},{"y",.75}};
+        QVERIFY(store.saveControls(second, "org.one", {binding}));
+        binding["x"] = .5;
+        QVERIFY(store.saveControls(second, "org.two", {binding}));
+        QVERIFY(!store.saveControls(second, "", {binding}));
+        QVERIFY(!store.saveControls(second, "org.one/.Activity", {binding}));
+        QVERIFY(!store.saveControls(second, "org.one", {binding,binding}));
+        binding["x"] = 1.1;
+        QVERIFY(!store.saveControls(second, "org.one", {binding}));
         QVERIFY(store.snapshot(second, "Initial"));
-        QVERIFY(store.mapKey(second, Qt::Key_X, "", 0, 0));
+        QVERIFY(store.saveControls(second, "org.one", {}));
+        QVERIFY(!store.find(second)["appKeys"].toMap().contains("org.one"));
+        QVERIFY(store.find(second)["appKeys"].toMap().contains("org.two"));
         QVERIFY(store.restore(second, 0));
         MachineStore copy(temp.path());
         QCOMPARE(copy.defaultId(), second);
         QVERIFY(!copy.find(second)["internet"].toBool());
-        QCOMPARE(copy.find(second)["keys"].toList().first().toMap()["x"].toDouble(), .25);
-        QVERIFY(copy.find(first)["keys"].toList().isEmpty());
+        const auto maps = copy.find(second)["appKeys"].toMap();
+        QCOMPARE(maps.value("org.one").toList().first().toMap()["x"].toDouble(), .25);
+        QCOMPARE(maps.value("org.two").toList().first().toMap()["x"].toDouble(), .5);
+        QVERIFY(copy.find(first)["appKeys"].toMap().isEmpty());
         QVERIFY(copy.remove(second));
         QCOMPARE(copy.defaultId(), first);
 
@@ -247,7 +278,32 @@ private slots:
             QVERIFY(!venusData.contains("libndk_translation.so"));
             QVERIFY(venusData.contains("vulkan.virtio.so"));
             QVERIFY(vm.arguments().contains(venusOnly.fileName()));
+            vm.options["armTranslator"] = "houdini";
+            vm.options["arm64Compat"] = true;
+            QVERIFY(vm.compatInitrd().endsWith("/venus-houdini-initrd.img"));
+            QVERIFY(!vm.prepare().isEmpty());
+            QFile invalid(temp.filePath("invalid.zip"));
+            QVERIFY(invalid.open(QIODevice::WriteOnly));
+            QVERIFY(invalid.resize(75152963));
+            invalid.close();
+            vm.options["houdiniZip"] = invalid.fileName();
+            QVERIFY(!vm.prepare().isEmpty());
+            QVERIFY(!QFile::exists(vm.compatInitrd()));
+            const auto verified = qEnvironmentVariable("DROID4LINUX_TEST_HOUDINI");
+            if (!verified.isEmpty()) {
+                vm.options["houdiniZip"] = verified;
+                QVERIFY(vm.prepare().isEmpty());
+                QFile combined(vm.compatInitrd());
+                QVERIFY(combined.open(QIODevice::ReadOnly));
+                QVERIFY(combined.seek(combined.size() - 8192));
+                const auto tail = combined.readAll();
+                QVERIFY(tail.contains("libhoudini.so"));
+                QVERIFY(tail.contains("vulkan.virtio.so"));
+                QVERIFY(!tail.contains("d4l-arm64.so"));
+                QVERIFY(vm.arguments().contains(combined.fileName()));
+            }
             vm.options["legacy"] = true;
+            QVERIFY(vm.prepare().isEmpty());
             QVERIFY(vm.arguments().contains(initrd.fileName()));
         }
         auto disk=vm.diskDir+"/disk.qcow2";
@@ -307,6 +363,9 @@ private slots:
         QVERIFY(!QFile::exists(vm.compatInitrd()));
         QVERIFY(vm.arguments().contains(file.fileName()));
         QCOMPARE(file.size(), 8492807);
+        vm.options["armTranslator"] = "houdini";
+        QVERIFY(!vm.prepare().isEmpty());
+        QVERIFY(!QFile::exists(vm.compatInitrd()));
     }
 
     void liveArguments()
