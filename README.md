@@ -79,6 +79,8 @@ If an app closes and the log mentions `PR_SET_SECCOMP`, the translator could not
 
 Houdini is proprietary. Select **Guide** next to **Choose ZIP…** to see the tested revision, verification details and steps for switching back. Supply your own authorized ZIP using **Choose ZIP…** and keep it at the selected path. The manager checks the archive at every boot. It accepts only the tested [14.0.0 com1.3 revision](https://github.com/supremegamers/vendor_intel_proprietary_houdini/tree/2f8f088671182e17e67321e098e8411a3972a628) with SHA-256 `2e82cdc88ddc4d418f7fb861aeebb7c49c83a91b97f57da10510b5e1146a4ed5`. The installer does not include or download this package.
 
+![Houdini setup guide in the instance manager](docs/houdini.png)
+
 Save and start Android. Check the log for `NativeBridge: libhoudini.so`. The libraries are mounted temporarily, without the NDK-specific startup fix. To revert, select either image option and restart Android. A missing or changed ZIP blocks startup until you choose a valid package or switch back.
 
 ### Connect devices and install apps
