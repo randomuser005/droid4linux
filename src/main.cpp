@@ -2,6 +2,7 @@
 #include <QLocale>
 #include <QTranslator>
 #include <QCoreApplication>
+#include <QApplication>
 #include "MachineStore.h"
 #include "SessionHub.h"
 #include "Theme.h"
@@ -19,49 +20,54 @@
 
 int main(int argc, char *argv[])
 {
-    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY"))
+    if (qgetenv("QT_QPA_PLATFORM")!="offscreen" && !qEnvironmentVariableIsEmpty("DISPLAY"))
         qputenv("QT_QPA_PLATFORM", "xcb");
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
+    QApplication::setStyle("Fusion");
     app.setApplicationName("droid4linux");
     app.setOrganizationName("droid4linux");
-    app.setApplicationVersion("0.2.2");
-    app.setWindowIcon(QIcon(":/icons/box.png"));
+    app.setApplicationVersion(DROID4LINUX_VERSION);
+    app.setDesktopFileName("droid4linux");
+    app.setWindowIcon(QIcon(":/icons/icon.png"));
     app.setQuitOnLastWindowClosed(false);
     QIcon::setFallbackThemeName("breeze");
+    QIcon::setFallbackSearchPaths({QLibraryInfo::path(QLibraryInfo::PrefixPath)+"/icons"});
     QQuickStyle::setStyle("Basic");
     QTranslator messages, qt;
-    const auto language = QLocale::system().uiLanguages().value(0);
-    const bool portuguese = QLocale(language).language() == QLocale::Portuguese;
-    QLocale::setDefault(portuguese ? QLocale(QLocale::Portuguese, QLocale::Brazil)
-                                   : QLocale(QLocale::English, QLocale::UnitedStates));
-    if (portuguese) {
-        if (qt.load("qtbase_pt_BR", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
-            QCoreApplication::installTranslator(&qt);
-        if (messages.load(":/i18n/pt.qm"))
-            QCoreApplication::installTranslator(&messages);
-    }
+    SessionHub hub;
+    auto translate = [&] {
+        app.removeTranslator(&messages);
+        app.removeTranslator(&qt);
+        const bool pt = hub.language()=="pt" || (hub.language()=="auto" &&
+            QLocale(QLocale::system().uiLanguages().value(0)).language()==QLocale::Portuguese);
+        QLocale::setDefault(pt ? QLocale("pt_BR") : QLocale("en_US"));
+        if (pt) {
+            if (qt.load("qtbase_pt_BR", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+                app.installTranslator(&qt);
+            if (messages.load(":/i18n/pt.qm")) app.installTranslator(&messages);
+        }
+    };
+    translate();
     QCommandLineParser cli;
     cli.addHelpOption();
     cli.addVersionOption();
     cli.addOption({"manager", QCoreApplication::translate("Emulator", "Open the instance manager.")});
     cli.addOption({"default", QCoreApplication::translate("Emulator", "Start the default instance.")});
     cli.addOption({"iso", QCoreApplication::translate("Emulator", "Start a temporary session."), QCoreApplication::translate("Emulator", "file")});
-    cli.addOption({"memory", QCoreApplication::translate("Emulator", "Android memory in GiB (2–16)."), "GiB", "4"});
-    cli.addOption({"cores", QCoreApplication::translate("Emulator", "Processor cores (2–16)."), QCoreApplication::translate("Emulator", "cores"), "4"});
+    cli.addOption({"memory", QCoreApplication::translate("Emulator", "Android memory in GiB (2–16)."), "GiB", QString::number(qMin(Host::memory(),4))});
+    cli.addOption({"cores", QCoreApplication::translate("Emulator", "Processor cores (1–16)."), QCoreApplication::translate("Emulator", "cores"), QString::number(qMin(Host::cores(),4))});
     cli.addOption({"venus", QCoreApplication::translate("Emulator", "Enable experimental graphics.")});
-    cli.addOption({"separate", QCoreApplication::translate("Emulator", "Keep the Android screen in a separate window.")});
     cli.addOption({"verify", QCoreApplication::translate("Emulator", "Check startup and exit. Requires --iso.")});
     cli.addOption({"smoke-test", QCoreApplication::translate("Emulator", "Check the interface without starting Android.")});
     cli.process(app);
     const int memory = cli.value("memory").toInt(), cores = cli.value("cores").toInt();
     const bool smoke = cli.isSet("smoke-test"), verify = cli.isSet("verify");
     const bool direct = cli.isSet("default"), temporary = cli.isSet("iso");
-    if (memory < 2 || memory > 16 || cores < 2 || cores > 16
+    if (memory < 2 || memory > Host::memory() || cores < 1 || cores > Host::cores()
         || (verify && cli.value("iso").isEmpty()) || (direct && temporary))
         cli.showHelp(2);
 
     const auto dataRoot = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    SessionHub hub;
     QLocalServer server;
     std::unique_ptr<QLockFile> lock;
     if (!temporary && !smoke) {
@@ -100,9 +106,11 @@ int main(int argc, char *argv[])
     MachineStore store(smoke || temporary ? scratch.path() : dir);
     const QVariantMap standalone{{"id", "temporary"}, {"name", "Android"},
         {"iso", QFileInfo(cli.value("iso")).absoluteFilePath()}, {"memory", memory}, {"cores", cores},
-        {"separate", cli.isSet("separate")}, {"venus", cli.isSet("venus")}, {"resolution", "1280x720"}};
+        {"venus", cli.isSet("venus")}, {"resolution", "1280x720"}};
     Theme theme;
     QQmlApplicationEngine engine;
+    QObject::connect(&hub,&SessionHub::languageChanged,&engine,[&]{ translate(); engine.retranslate(); });
+    engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.setInitialProperties({{"store", QVariant::fromValue(&store)}, {"hub", QVariant::fromValue(&hub)},
         {"quickStart", direct}, {"temporary", temporary ? standalone : QVariantMap{}}});
@@ -110,7 +118,7 @@ int main(int argc, char *argv[])
     if (verify) {
         auto *vm = qobject_cast<VmManager *>(hub.session("temporary"));
         QObject::connect(vm, &VmManager::booted, &app, [&, vm](bool accelerated, qint64 milliseconds) {
-            const bool displayReady = cli.isSet("separate") || vm->display();
+            const bool displayReady = vm->display();
             result = accelerated && vm->controlled() && displayReady && milliseconds < 30000 ? 0 : 1;
             QTextStream(stdout) << (result ? QCoreApplication::translate("Emulator", "Verification failed.") : QCoreApplication::translate("Emulator", "Verification passed.")) << Qt::endl;
             QTimer::singleShot(3000, vm, &VmManager::stop);

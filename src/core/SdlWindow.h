@@ -1,4 +1,5 @@
 #pragma once
 #include <QWindow>
 
-QWindow *findSdlWindow(qint64 pid);
+class GuestLink;
+QWindow *findSdlWindow(qint64 pid, GuestLink &guest);

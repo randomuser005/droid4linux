@@ -4,6 +4,7 @@
 
 struct HardwareProbe {
     bool kvm = false;
+    bool honorGuestPat = false;
     bool qemu = false;
     bool virgl = false;
     bool venus = false;

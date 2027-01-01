@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <QVariantMap>
 
 struct QemuLauncher {
     QString image;
@@ -12,9 +13,17 @@ struct QemuLauncher {
     QString resolution = "1280x720";
     bool internet = true;
     QString diskDir;
+    QVariantMap options;
+
+    bool honorGuestPat = false;
 
     QString prepare() const;
     QStringList arguments() const;
+    QString compatInitrd() const;
     QString qmpPath() const { return runtime + "/qmp.sock"; }
     QString adbSerial() const { return "localfilesystem:" + runtime + "/adb.sock"; }
+
+private:
+    QStringList bootHooks() const;
+    QString prepareInitrd() const;
 };

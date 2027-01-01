@@ -143,6 +143,15 @@ QPalette fallbackDarkPalette()
 }
 }
 
+#include <QSettings>
+QString Theme::mode() const { return QSettings().value("theme","auto").toString(); }
+void Theme::setMode(const QString &value) {
+    if (value==mode() || !QStringList{"auto","dark","light"}.contains(value)) return;
+    QSettings().setValue("theme",value);
+    refresh();
+    emit modeChanged();
+}
+
 Theme::Theme(QObject *parent) : QObject(parent)
 {
     m_sourcePalette = QGuiApplication::palette();
@@ -243,7 +252,8 @@ void Theme::refresh()
         if (file.open(QIODevice::ReadOnly))
             sections = parseKdeColors(file.readAll());
     }
-    const bool loadedKde = !sections.isEmpty();
+    const auto choice=mode();
+    const bool loadedKde = choice=="auto" && !sections.isEmpty();
     const auto color = [&sections](const char *section, const char *key, QColor &target) {
         const auto foundSection = sections.constFind(QString::fromLatin1(section));
         if (foundSection == sections.constEnd())
@@ -254,8 +264,10 @@ void Theme::refresh()
         target = *foundColor;
         return true;
     };
-    const auto role = [this](QPalette::ColorRole r) {
-        return m_sourcePalette.color(QPalette::Active, r);
+    const auto colors=choice=="dark" ? fallbackDarkPalette() :
+        choice=="light" ? QPalette(QColor("#efefef")) : m_sourcePalette;
+    const auto role = [&colors](QPalette::ColorRole r) {
+        return colors.color(QPalette::Active, r);
     };
 
     QColor window = role(QPalette::Window);
@@ -274,7 +286,7 @@ void Theme::refresh()
     QColor linkVisited = role(QPalette::LinkVisited);
     QColor accent = role(QPalette::Accent);
 
-    if (!loadedKde && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark
+    if (choice=="auto" && !loadedKde && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark
         && isDefaultLightPalette(m_sourcePalette)) {
         const QPalette fallback = fallbackDarkPalette();
         window = fallback.color(QPalette::Window);

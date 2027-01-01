@@ -4,10 +4,43 @@
 #include <QLocalServer>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <linux/input.h>
+#include <unistd.h>
 
 class InputTests : public QObject {
     Q_OBJECT
 private slots:
+    void isolatedMouse()
+    {
+        QTemporaryDir dir;
+        QLocalServer server;
+        QVERIFY(server.listen(dir.filePath("mouse.sock")));
+        QmpClient qmp;
+        qmp.open(server.fullServerName());
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *receiver=server.nextPendingConnection();
+        PlayerInput input(qmp);
+        input.setEnabled(true);
+        input.selectPointer("test",{1000,500});
+        int pipeFd[2];
+        QVERIFY(::pipe(pipeFd)==0);
+        input.attachPointer(pipeFd[0]);
+        const input_event report[]={
+            {{},EV_REL,REL_X,125}, {{},EV_REL,REL_Y,-50}, {{},EV_SYN,SYN_REPORT,0},
+            {{},EV_KEY,KEY_A,1}, {{},EV_KEY,BTN_LEFT,1}, {{},EV_KEY,BTN_LEFT,0},
+            {{},EV_REL,REL_WHEEL,-1}, {{},EV_SYN,SYN_REPORT,0}
+        };
+        QCOMPARE(::write(pipeFd[1],report,sizeof(report)),qint64(sizeof(report)));
+        QByteArray stream;
+        QTRY_VERIFY((stream+=receiver->readAll()).contains("wheel-down"));
+        QCOMPARE(input.pointer(),QPointF(.625,.4));
+        QVERIFY(stream.contains("left"));
+        QVERIFY(stream.contains("abs"));
+        QVERIFY(!stream.contains("key"));
+        QVERIFY(input.pointerVisible());
+        ::close(pipeFd[1]);
+        QTRY_VERIFY(!input.pointerVisible());
+    }
     void routesOnlyPlayerEvents()
     {
         QTemporaryDir dir;

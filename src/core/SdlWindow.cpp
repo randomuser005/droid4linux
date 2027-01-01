@@ -1,4 +1,5 @@
 #include "SdlWindow.h"
+#include "GuestLink.h"
 
 #include <QGuiApplication>
 #include <xcb/xcb.h>
@@ -27,7 +28,7 @@ auto property(xcb_connection_t *c, xcb_window_t window, xcb_atom_t key, xcb_atom
 
 // SDL tries to center a top-level window on each display mode change. Give
 // it a private X11 parent, so those requests cannot move it over the Qt UI.
-QWindow *embed(xcb_connection_t *c, xcb_window_t id)
+QWindow *embed(xcb_connection_t *c, xcb_window_t id, GuestLink &guest)
 {
     auto *child = QWindow::fromWinId(id);
     if (!child)
@@ -57,10 +58,19 @@ QWindow *embed(xcb_connection_t *c, xcb_window_t id)
     xcb_shape_rectangles(c, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT,
                          XCB_CLIP_ORDERING_UNSORTED, parent, 0, 0, 0, nullptr);
     child->setParent(viewport);
-    const auto fit = [viewport, child] {
-        if (!viewport->size().isEmpty())
-            child->setGeometry(QRect(QPoint(0, 0), viewport->size()));
+    // The Android compositor letterboxes a rotated logical display into the
+    // physical framebuffer. Clip the bars inside the native child window.
+    const auto fit = [viewport, child, &guest] {
+        if (viewport->size().isEmpty()) return;
+        int w=viewport->width(),h=viewport->height();
+        const auto ratio=guest.physicalAspect();
+        if (ratio>0.2 && ratio<5 && qAbs(ratio-double(w)/h)>0.03) {
+            if (ratio>double(w)/h) w=qRound(h*ratio);
+            else h=qRound(w/ratio);
+        }
+        child->setGeometry((viewport->width()-w)/2,(viewport->height()-h)/2,w,h);
     };
+    QObject::connect(&guest,&GuestLink::aspectChanged,child,fit);
     QObject::connect(viewport, &QWindow::widthChanged, child, fit);
     QObject::connect(viewport, &QWindow::heightChanged, child, fit);
     fit();
@@ -69,7 +79,7 @@ QWindow *embed(xcb_connection_t *c, xcb_window_t id)
 }
 }
 
-QWindow *findSdlWindow(qint64 pid)
+QWindow *findSdlWindow(qint64 pid, GuestLink &guest)
 {
     auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
     if (!x11 || pid <= 0)
@@ -88,7 +98,7 @@ QWindow *findSdlWindow(qint64 pid)
         auto owner = property(c, windows[i], process, XCB_ATOM_CARDINAL);
         if (owner && owner->format == 32 && owner->value_len == 1
             && *static_cast<uint32_t *>(xcb_get_property_value(owner.get())) == pid)
-            return embed(c, windows[i]);
+            return embed(c, windows[i],guest);
     }
     return nullptr;
 }

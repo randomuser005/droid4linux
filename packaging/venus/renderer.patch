@@ -1,0 +1,84 @@
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -39,6 +39,7 @@
+    'vrend/vrend_formats.c',
+    'vrend/vrend_object.c',
+    'vrend/vrend_renderer.c',
++   'vrend/presentation.c',
+    'vrend/vrend_shader.c',
+    'vrend/vrend_tweaks.c',
+    'vrend/vrend_winsys.c',
+@@ -198,7 +199,7 @@
+ if with_venus
+    virgl_sources += venus_sources
+    virgl_sources += venus_codegen
+-   virgl_depends += [venus_dep]
++   virgl_depends += [venus_dep, dependency('vulkan')]
+ endif
+ 
+ if with_drm_renderers
+--- a/src/vrend/vrend_renderer.h
++++ b/src/vrend/vrend_renderer.h
+@@ -103,6 +103,7 @@
+    uint32_t num_iovs;
+    uint64_t mipmap_offsets[VR_MAX_TEXTURE_2D_LEVELS];
+    void *gbm_bo, *egl_image;
++   struct d4l_image *present;
+    void *aux_plane_egl_image[VIRGL_GBM_MAX_PLANES];
+ #ifdef WIN32
+    ID3D11Texture2D *d3d_tex2d;
+--- a/src/vrend/vrend_renderer.c
++++ b/src/vrend/vrend_renderer.c
+@@ -49,6 +49,7 @@
+ #include "vrend_shader.h"
+ 
+ #include "vrend_renderer.h"
++#include "presentation.h"
+ #include "vrend_blitter.h"
+ #include "vrend_debug.h"
+ #include "vrend_winsys.h"
+@@ -5293,6 +5294,8 @@
+             }
+ 
+             glBindTexture(target, id);
++            if (tview->texture->present && target == GL_TEXTURE_2D)
++               d4l_upload(tview->texture->present);
+             vrend_apply_sampler_state(sub_ctx, tview->texture,
+                                       shader_view->samplers[i],
+                                       next_sampler_id, tview);
+@@ -7509,6 +7512,19 @@
+       if (!ret)
+          return VIRGL_RESOURCE_FD_DMABUF;
+    }
++   if (res->gl_id && res->target == GL_TEXTURE_2D && res->base.depth0 == 1 &&
++       !res->base.last_level && res->base.nr_samples <= 1 &&
++       (res->base.bind & VIRGL_BIND_SHARED) &&
++       (res->base.format == VIRGL_FORMAT_R8G8B8A8_UNORM ||
++        res->base.format == VIRGL_FORMAT_B8G8R8A8_UNORM ||
++        res->base.format == VIRGL_FORMAT_R8G8B8X8_UNORM ||
++        res->base.format == VIRGL_FORMAT_B8G8R8X8_UNORM)) {
++      *fd = d4l_image_export(&res->present, res->base.width0, res->base.height0,
++                             res->base.format == VIRGL_FORMAT_B8G8R8A8_UNORM ||
++                             res->base.format == VIRGL_FORMAT_B8G8R8X8_UNORM);
++      if (*fd >= 0)
++         return VIRGL_RESOURCE_FD_DMABUF;
++   }
+ #endif
+ 
+    return VIRGL_RESOURCE_FD_INVALID;
+@@ -7778,6 +7794,7 @@
+ void
+ vrend_renderer_fini(void)
+ {
++   d4l_present_fini();
+    vrend_state.finishing = true;
+ 
+    if (vrend_state.eventfd != -1) {
+@@ -8930,6 +8947,7 @@
+    }
+ #endif
+ #if defined(HAVE_EPOXY_EGL_H) && defined(ENABLE_GBM_ALLOCATION)
++   d4l_image_destroy(res->present);
+    if (res->gbm_bo)
+       gbm_bo_destroy(res->gbm_bo);
+ #endif

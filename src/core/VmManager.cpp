@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include "VmManager.h"
+#include "Venus.h"
 #include "SdlWindow.h"
 
 #include <QDir>
@@ -10,9 +11,16 @@
 #include <QBuffer>
 #include <QImage>
 #include <cmath>
+#include <algorithm>
+#include <QRegularExpression>
 
 VmManager::VmManager()
 {
+    connect(&controller,&PlayerInput::mouseFailed,this,&VmManager::notice);
+    connect(&guest,&GuestLink::notice,this,&VmManager::notice);
+    connect(&guest, &GuestLink::unsupportedArmSyscall, this, [this] {
+        append(QCoreApplication::translate("Emulator", "An Android app closed because the ARM translator could not translate a system call in its seccomp filter (PR_SET_SECCOMP)."));
+    });
     connect(&probe, &QFutureWatcherBase::finished, this, [this] {
         host = probe.result();
         detected = true;
@@ -29,8 +37,10 @@ VmManager::VmManager()
     });
     connect(&preparation, &QFutureWatcherBase::finished, this, [this] {
         const auto error = preparation.result();
-        if (!error.isEmpty())
+        if (!error.isEmpty()) {
+            failed=!stopping;
             append(error);
+        }
         if (stopping || !error.isEmpty())
             finish();
         else
@@ -43,8 +53,7 @@ VmManager::VmManager()
     });
     connect(&qemu, &QProcess::started, this, [this] {
         qmp.open(vm.qmpPath());
-        if (embed)
-            search.start(250);
+        search.start(250);
         if (host.adb)
             poll.start(1500);
         else
@@ -52,15 +61,23 @@ VmManager::VmManager()
     });
     connect(&qemu, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         append(qemu.errorString());
-        if (error == QProcess::FailedToStart)
+        if (error == QProcess::FailedToStart) {
+            failed=!stopping;
             finish();
+        }
     });
-    connect(&qemu, &QProcess::finished, this, [this](int code) {
+    connect(&qemu, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        if (!stopping && (code!=0 || status==QProcess::CrashExit)) {
+            failed=true;
+            append(QCoreApplication::translate("Emulator","Android stopped unexpectedly. See the details below."));
+        }
+        append(QString::fromUtf8(qemu.readAllStandardOutput()).trimmed());
         append(QCoreApplication::translate("Emulator", "QEMU exited with code %1.").arg(code));
         finish();
     });
     connect(&qmp, &QmpClient::ready, this, [this] {
         connected = true;
+        setPlayerVisible(!playerHidden);
         emit changed();
     });
     connect(&qmp, &QmpClient::commandError, this, &VmManager::append);
@@ -80,6 +97,7 @@ VmManager::VmManager()
             emit changed();
         }
         if (event == "RESET" && !stopping) {
+            guest.stop();
             android = false;
             frame.clear();
             emit previewChanged();
@@ -166,15 +184,19 @@ void VmManager::start(const QVariantMap &settings)
         pending = settings;
         return;
     }
-    const bool useVenus = settings.value("venus").toBool();
+    const bool cpu = settings.value("software").toBool();
+    const bool useVenus = !cpu && settings.value("venus").toBool();
     const auto iso = QUrl::fromLocalFile(settings.value("iso").toString());
     const int ram = settings.value("memory").toInt() * 1024;
     const int cores = settings.value("cores").toInt();
-    embed = !settings.value("separate").toBool() && qGuiApp->platformName() == "xcb";
+
     if (active)
         return;
-    if (!available() || (useVenus && !venus()) || (!iso.isLocalFile() && settings.value("diskDir").toString().isEmpty())) {
+    failed=false;
+    if (qGuiApp->platformName()!="xcb" || !available() || (!cpu && !host.virgl) || (useVenus && !venus()) || (!iso.isLocalFile() && settings.value("diskDir").toString().isEmpty())) {
         append(QCoreApplication::translate("Emulator", "Check the system requirements, graphics settings and ISO."));
+        failed=true;
+        emit changed();
         emit stopped();
         return;
     }
@@ -183,18 +205,21 @@ void VmManager::start(const QVariantMap &settings)
     run = std::make_unique<QTemporaryDir>(base.filePath("droid4linux.XXXXXX"));
     if (!run->isValid()) {
         append(run->errorString());
+        failed=true;
+        emit changed();
         emit stopped();
         return;
     }
     vm = {iso.toLocalFile(), run->path(), useVenus, ram, cores,
-          settings.value("resolution", "1280x720").toString(), settings.value("internet", true).toBool(), settings.value("diskDir").toString()};
+          settings.value("resolution", "1280x720").toString(), settings.value("internet", true).toBool(), settings.value("diskDir").toString(),settings};
+    vm.honorGuestPat = host.honorGuestPat;
     startTime = QDateTime::currentMSecsSinceEpoch();
     active = true;
     stopping = false;
     label = vm.diskDir.isEmpty() ? QCoreApplication::translate("Emulator", "Reading ISO")
                                  : QCoreApplication::translate("Emulator", "Starting");
     output.clear();
-    append((vm.diskDir.isEmpty() ? QCoreApplication::translate("Emulator", "Temporary session · ") : QCoreApplication::translate("Emulator", "Installed Android · ")) + QString(useVenus ? "Venus" : "VirGL"));
+    append((vm.diskDir.isEmpty() ? QCoreApplication::translate("Emulator", "Temporary session · ") : QCoreApplication::translate("Emulator", "Installed Android · ")) + QString(cpu ? "Software" : useVenus ? QCoreApplication::translate("Emulator", "Venus requested · OpenGL via VirGL") : "VirGL"));
     emit changed();
     preparation.setFuture(QtConcurrent::run([config = vm] { return config.prepare(); }));
 }
@@ -204,9 +229,34 @@ void VmManager::launch()
     label = QCoreApplication::translate("Emulator", "Starting");
     emit changed();
     auto env = QProcessEnvironment::systemEnvironment();
-    if (embed) {
+    {
         env.insert("SDL_VIDEODRIVER", "x11");
         env.insert("SDL_VIDEO_DRIVER", "x11");
+    }
+    auto adapter=vm.options.value("gpu").toString();
+    bool nvidia = host.gpu.contains("NVIDIA", Qt::CaseInsensitive);
+    if (!vm.options.value("software").toBool() && !adapter.isEmpty()) {
+        QFile vendor("/sys/bus/pci/devices/"+adapter+"/vendor");
+        nvidia = vendor.open(QFile::ReadOnly) && vendor.readAll().trimmed()=="0x10de";
+        if (nvidia) {
+            env.insert("__NV_PRIME_RENDER_OFFLOAD","1");
+            env.insert("__GLX_VENDOR_LIBRARY_NAME","nvidia");
+        }
+        env.insert("DRI_PRIME","pci-"+adapter.replace(':','_').replace('.','_'));
+    }
+    if (vm.venus && nvidia && !vm.compatInitrd().isEmpty() && QFileInfo::exists(vm.compatInitrd())) {
+        const auto renderer = run->filePath("venus");
+        if (!Venus::stageRenderer(renderer)) {
+            failed = true;
+            append(QCoreApplication::translate("Emulator", "The NVIDIA Venus renderer is unavailable. Use VirGL or install a build with the Venus renderer."));
+            finish();
+            return;
+        }
+        const auto previous = env.value("LD_LIBRARY_PATH");
+        env.insert("LD_LIBRARY_PATH", previous.isEmpty() ? renderer : renderer + ":" + previous);
+        env.insert("RENDER_SERVER_EXEC_PATH", renderer + "/virgl_render_server");
+        env.insert("SDL_VIDEO_X11_FORCE_EGL", "1");
+        append(QCoreApplication::translate("Emulator", "NVIDIA · Venus display compatibility enabled for this session."));
     }
     qemu.setProcessEnvironment(env);
     append("ADB · " + vm.adbSerial());
@@ -218,10 +268,12 @@ void VmManager::attach()
 {
     if (elapsed.elapsed() > 10000) {
         search.stop();
-        append(QCoreApplication::translate("Emulator", "Could not embed the display. Using a separate SDL window."));
+        failed=true;
+        append(QCoreApplication::translate("Emulator", "Could not embed the display. Enable X11 or XWayland."));
+        stop();
         return;
     }
-    window = findSdlWindow(qemu.processId());
+    window = findSdlWindow(qemu.processId(),guest);
     if (window) {
         search.stop();
         append(QCoreApplication::translate("Emulator", "Found the SDL window for the QEMU process."));
@@ -257,6 +309,9 @@ void VmManager::checkGuest()
             "test \"$(getprop sys.boot_completed)\" = 1 || exit 1; "
             "echo Android $(getprop ro.build.version.release); "
             "echo ABI $(getprop ro.product.cpu.abilist); "
+            "echo NativeBridge: $(getprop ro.dalvik.vm.native.bridge) $(getprop ro.ndk_translation.version); "
+            "if grep -q '/d4l-arm64.so /system/lib64/libndk_translation.so ' /proc/self/mountinfo; then "
+            "echo 'ARM64: droid4linux JNI'; fi; "
             "dumpsys SurfaceFlinger | grep '^GLES:' || exit 1; "
             // The initial Bliss chooser can be blank with VirGL. Only select
             // Launcher3 in this disposable Live session when the chooser is active.
@@ -264,22 +319,28 @@ void VmManager::checkGuest()
             "cmd package set-home-activity --user 0 com.android.launcher3/.uioverrides.QuickstepLauncher "
             ">/dev/null 2>&1 && am start -a android.intent.action.MAIN -c android.intent.category.HOME "
             "-p com.android.launcher3; fi; "
-            "cmd gpu vkjson | grep -m1 deviceName || echo 'Vulkan: N/A'"});
+            "echo Vulkan-HAL: $(getprop ro.hardware.vulkan); "
+            "cmd gpu vkjson | sed -n 's/.*\"deviceName\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/Vulkan: \\1/p'"});
         deadline.start(6000);
         return;
     }
     if (!result.contains("GLES:"))
         return;
     poll.stop();
+    controller.selectPointer(vm.options.value("mouse").toString(),
+        QSize(vm.resolution.section('x',0,0).toInt(),vm.resolution.section('x',1).toInt()));
     android = true;
+    guest.start(vm.adbSerial(), run->path(), vm.options,
+                result.contains("NativeBridge: libndk_translation.so"));
     capture();
     label = QCoreApplication::translate("Emulator", "Running");
     append(QCoreApplication::translate("Emulator", "Boot confirmed by ADB in %1 s").arg(elapsed.elapsed() / 1000.0, 0, 'f', 1));
     append(result);
     emit changed();
-    const bool vulkan = result.contains("deviceName")
-        && !result.contains("llvmpipe", Qt::CaseInsensitive)
-        && !result.contains("SwiftShader", Qt::CaseInsensitive);
+    const auto devices = result.split('\n').filter(QRegularExpression("^Vulkan: "));
+    const bool vulkan = std::any_of(devices.begin(), devices.end(), Venus::accelerated);
+    if (vm.venus && !vulkan)
+        append(QCoreApplication::translate("Emulator", "Android did not confirm hardware Vulkan through Venus. OpenGL is still available via VirGL. Check the Android image and graphics driver."));
     emit booted(result.contains("virgl", Qt::CaseInsensitive) && (!vm.venus || vulkan),
                 elapsed.elapsed());
 }
@@ -324,9 +385,11 @@ void VmManager::finish()
     search.stop();
     forceStop.stop();
     deadline.stop();
+    controller.selectPointer({},{});
     controller.release();
+    guest.stop();
     qmp.close();
-    android = frozen = false;
+    hiddenPaused = playerHidden = android = frozen = false;
     inputs.clear();
     for (auto *p : {&input, &camera}) {
         if (p->state() != QProcess::NotRunning) {
@@ -359,8 +422,23 @@ void VmManager::finish()
     emit stopped();
 }
 
+void VmManager::setPlayerVisible(bool visible)
+{
+    playerHidden = !visible;
+    if (!connected || stopping) return;
+    if (!visible && !frozen && !hiddenPaused) {
+        controller.release();
+        hiddenPaused = true;
+        qmp.execute("stop");
+    } else if (visible && hiddenPaused) {
+        hiddenPaused = false;
+        qmp.execute("cont");
+    }
+}
+
 void VmManager::pause()
 {
+    hiddenPaused = false;
     controller.release();
     if (connected)
         qmp.execute(frozen ? "cont" : "stop");

@@ -12,6 +12,7 @@
 // from kdeglobals because the KDE platform theme does not watch that file.
 class Theme : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QColor window MEMBER m_window NOTIFY changed)
     Q_PROPERTY(QColor windowText MEMBER m_windowText NOTIFY changed)
     Q_PROPERTY(QColor base MEMBER m_base NOTIFY changed)
@@ -64,10 +65,13 @@ class Theme : public QObject {
     Q_PROPERTY(QColor negativeBg MEMBER m_negativeBg NOTIFY changed)
     Q_PROPERTY(QColor neutral MEMBER m_neutral NOTIFY changed)
 public:
+    QString mode() const;
+    void setMode(const QString &value);
     explicit Theme(QObject *parent = nullptr);
     Q_INVOKABLE QColor mix(const QColor &a, const QColor &b, qreal ratio) const;
     static QHash<QString, QHash<QString, QColor>> parseKdeColors(const QByteArray &contents);
 signals:
+    void modeChanged();
     void changed();
 private:
     void refresh();

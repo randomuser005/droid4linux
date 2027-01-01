@@ -68,10 +68,6 @@
         <translation>Selecione uma ISO local legível do Bliss OS.</translation>
     </message>
     <message>
-        <source>Use 2 to 16 cores and 2 to 16 GiB of memory.</source>
-        <translation>Use de 2 a 16 núcleos e de 2 a 16 GiB de RAM.</translation>
-    </message>
-    <message>
         <source>Invalid resolution.</source>
         <translation>Resolução inválida.</translation>
     </message>
@@ -232,10 +228,6 @@
         <translation>Iniciando</translation>
     </message>
     <message>
-        <source>Could not embed the display. Using a separate SDL window.</source>
-        <translation>Janela SDL separada. Não foi possível incorporá-la.</translation>
-    </message>
-    <message>
         <source>Found the SDL window for the QEMU process.</source>
         <translation>Janela SDL encontrada pelo PID do QEMU.</translation>
     </message>
@@ -292,20 +284,12 @@
         <translation>Memória do Android em GiB (2–16).</translation>
     </message>
     <message>
-        <source>Processor cores (2–16).</source>
-        <translation>Núcleos do processador (2–16).</translation>
-    </message>
-    <message>
         <source>cores</source>
         <translation>núcleos</translation>
     </message>
     <message>
         <source>Enable experimental graphics.</source>
         <translation>Ativar gráficos experimentais.</translation>
-    </message>
-    <message>
-        <source>Keep the Android screen in a separate window.</source>
-        <translation>Manter a tela do Android separada.</translation>
     </message>
     <message>
         <source>Check startup and exit. Requires --iso.</source>
@@ -382,10 +366,6 @@
     <message>
         <source>Start with 4 GiB and 4 cores. Leave resources available for Linux.</source>
         <translation>Comece com 4 GiB e 4 núcleos. Deixe recursos livres para o Linux.</translation>
-    </message>
-    <message>
-        <source>Open the Android screen in a separate window</source>
-        <translation>Abrir a tela do Android em uma janela separada</translation>
     </message>
     <message>
         <source>Allow access to the internet and local network</source>
@@ -856,10 +836,6 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
         <translation>Concluir</translation>
     </message>
     <message>
-        <source>Android is open in a separate window</source>
-        <translation>Android aberto em janela separada</translation>
-    </message>
-    <message>
         <source>Show shortcuts</source>
         <translation>Mostrar atalhos</translation>
     </message>
@@ -942,6 +918,682 @@ Na janela do Android, pressione Ctrl+K para mapear teclas ou F11 para tela cheia
     <message>
         <source>Capture mouse (Ctrl+Shift+M). Release with Right Ctrl + Right Shift.</source>
         <translation>Capturar mouse (Ctrl+Shift+M). Solte com Ctrl direito + Shift direito.</translation>
+    </message>
+    <message>
+        <source>Processor cores (1–16).</source>
+        <translation>Núcleos do processador (1–16).</translation>
+    </message>
+    <message>
+        <source>Run the latest installer first.</source>
+        <translation>Execute primeiro o instalador mais recente.</translation>
+    </message>
+    <message>
+        <source>Checking image…</source>
+        <translation>Verificando imagem…</translation>
+    </message>
+    <message>
+        <source>Expected system.efs, system.sfs or system.img at the ISO root.</source>
+        <translation>A ISO deve conter system.efs, system.sfs ou system.img na raiz.</translation>
+    </message>
+    <message>
+        <source>Could not embed the display. Enable X11 or XWayland.</source>
+        <translation>Não foi possível integrar a tela. Ative o X11 ou XWayland.</translation>
+    </message>
+    <message>
+        <source>Default microphone</source>
+        <translation>Microfone padrão</translation>
+    </message>
+    <message>
+        <source>Could not start Android touch controls.</source>
+        <translation>Falha ao iniciar os controles de toque do Android.</translation>
+    </message>
+    <message>
+        <source>Android touch service unavailable. Using the virtual mouse.</source>
+        <translation>Serviço de toque indisponível. Usando o mouse virtual.</translation>
+    </message>
+    <message>
+        <source>Transfer failed.</source>
+        <translation>Falha na transferência.</translation>
+    </message>
+    <message>
+        <source>APK installed.</source>
+        <translation>APK instalado.</translation>
+    </message>
+    <message>
+        <source>Files copied to Download/droid4linux.</source>
+        <translation>Arquivos copiados para Download/droid4linux.</translation>
+    </message>
+    <message>
+        <source>This Android image cannot change orientation.</source>
+        <translation>Esta imagem do Android não permite alterar a orientação.</translation>
+    </message>
+    <message>
+        <source>Clipboard access is unavailable on this image.</source>
+        <translation>Área de transferência indisponível nesta imagem.</translation>
+    </message>
+    <message>
+        <source>Installing APK…</source>
+        <translation>Instalando APK…</translation>
+    </message>
+    <message>
+        <source>Choose a folder containing only regular files and directories.</source>
+        <translation>Selecione uma pasta apenas com arquivos comuns e diretórios.</translation>
+    </message>
+    <message>
+        <source>Copying files…</source>
+        <translation>Copiando arquivos…</translation>
+    </message>
+    <message>
+        <source>Check the number of cores and memory available on this computer.</source>
+        <translation>Confira os núcleos e a memória disponíveis neste computador.</translation>
+    </message>
+    <message>
+        <source>Selected device unavailable. Edit hardware and reconnect or disable it.</source>
+        <translation>Dispositivo indisponível. Reconecte-o ou desative-o nas configurações de hardware.</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desativado</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Indisponível</translation>
+    </message>
+    <message>
+        <source>Android image</source>
+        <translation>Imagem do Android</translation>
+    </message>
+    <message>
+        <source>Hardware</source>
+        <translation>Hardware</translation>
+    </message>
+    <message>
+        <source>Devices and sharing</source>
+        <translation>Dispositivos e compartilhamento</translation>
+    </message>
+    <message>
+        <source>Cancel download</source>
+        <translation>Cancelar download</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Baixar</translation>
+    </message>
+    <message>
+        <source>FOSS excludes Google Play. Both downloads are archived Android 13 images. Use a trusted local ISO for other versions.</source>
+        <translation>A edição FOSS não inclui o Google Play. Ambas são versões arquivadas do Android 13. Para outras versões, use uma ISO local confiável.</translation>
+    </message>
+    <message>
+        <source>An Android app closed because the ARM translator could not translate a system call in its seccomp filter (PR_SET_SECCOMP).</source>
+        <translation>Um aplicativo Android fechou porque o tradutor ARM não conseguiu traduzir uma chamada de sistema no filtro seccomp do aplicativo (PR_SET_SECCOMP).</translation>
+    </message>
+    <message>
+        <source>ARM64 translation fix (Bliss OS 16.9.7)</source>
+        <translation>Correção da tradução ARM64 (Bliss OS 16.9.7)</translation>
+    </message>
+    <message>
+        <source>Compatibility mode for older Android-x86 images</source>
+        <translation>Compatibilidade com imagens antigas do Android-x86</translation>
+    </message>
+    <message>
+        <source>Software (Mesa)</source>
+        <translation>Software (Mesa)</translation>
+    </message>
+    <message>
+        <source>Graphics card</source>
+        <translation>Placa de vídeo</translation>
+    </message>
+    <message>
+        <source>Graphics memory (MiB)</source>
+        <translation>Memória gráfica (MiB)</translation>
+    </message>
+    <message>
+        <source>Choose a taller screen for portrait apps. Graphics memory sets the virtual GPU resource limit. Leave memory for Linux.</source>
+        <translation>Para apps na vertical, escolha uma tela mais alta. A memória gráfica limita os recursos da GPU virtual. Reserve memória para o Linux.</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Microfone</translation>
+    </message>
+    <message>
+        <source>USB camera</source>
+        <translation>Câmera USB</translation>
+    </message>
+    <message>
+        <source>USB device</source>
+        <translation>Dispositivo USB</translation>
+    </message>
+    <message>
+        <source>Android takes exclusive control of selected USB devices, including any built-in microphone. Device permissions and Android drivers are required.</source>
+        <translation>O Android assume o uso exclusivo dos dispositivos USB selecionados, incluindo microfones integrados. É preciso ter permissão de acesso e drivers no Android.</translation>
+    </message>
+    <message>
+        <source>Sync clipboard text while this player has focus</source>
+        <translation>Sincronizar texto da área de transferência com o player em foco</translation>
+    </message>
+    <message>
+        <source>Share folder…</source>
+        <translation>Compartilhar pasta…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpar</translation>
+    </message>
+    <message>
+        <source>The folder button in the player copies files into Android's Download/droid4linux folder. Only share files and clipboard text with trusted apps.</source>
+        <translation>O botão de pasta do player copia arquivos para Download/droid4linux no Android. Compartilhe arquivos e textos somente com apps confiáveis.</translation>
+    </message>
+    <message>
+        <source>About droid4linux</source>
+        <translation>Sobre o droid4linux</translation>
+    </message>
+    <message>
+        <source>Run Android on Linux with QEMU and KVM. Each instance keeps its own disk, controls and hardware settings.</source>
+        <translation>Execute o Android no Linux com QEMU e KVM. Cada instância tem seu próprio disco, controles e configurações de hardware.</translation>
+    </message>
+    <message>
+        <source>Report a problem</source>
+        <translation>Relatar problema</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Sobre</translation>
+    </message>
+    <message>
+        <source>System language</source>
+        <translation>Idioma do sistema</translation>
+    </message>
+    <message>
+        <source>Install a trusted APK</source>
+        <translation>Instalar um APK confiável</translation>
+    </message>
+    <message>
+        <source>Install APK from computer</source>
+        <translation>Instalar APK do computador</translation>
+    </message>
+    <message>
+        <source>Copy shared folder to Android</source>
+        <translation>Copiar pasta compartilhada para o Android</translation>
+    </message>
+    <message>
+        <source>Lock orientation to the selected screen size</source>
+        <translation>Travar orientação no formato de tela selecionado</translation>
+    </message>
+    <message>
+        <source>Waiting for Android touch controls.</source>
+        <translation>Aguardando os controles de toque do Android.</translation>
+    </message>
+    <message>
+        <source>Tap spot</source>
+        <translation>Ponto de toque</translation>
+    </message>
+    <message>
+        <source>Repeated tap</source>
+        <translation>Toque repetido</translation>
+    </message>
+    <message>
+        <source>D-pad</source>
+        <translation>Direcional</translation>
+    </message>
+    <message>
+        <source>Aim, pan and shoot</source>
+        <translation>Mirar, mover a câmera e atirar</translation>
+    </message>
+    <message>
+        <source>Free look</source>
+        <translation>Visão livre</translation>
+    </message>
+    <message>
+        <source>Script</source>
+        <translation>Script</translation>
+    </message>
+    <message>
+        <source>Swipe</source>
+        <translation>Deslizar</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Tilt</source>
+        <translation>Inclinar</translation>
+    </message>
+    <message>
+        <source>MOBA D-pad</source>
+        <translation>Direcional MOBA</translation>
+    </message>
+    <message>
+        <source>MOBA skill pad</source>
+        <translation>Painel de habilidades MOBA</translation>
+    </message>
+    <message>
+        <source>Rotate</source>
+        <translation>Rotacionar</translation>
+    </message>
+    <message>
+        <source>Edge scroll</source>
+        <translation>Rolagem de borda</translation>
+    </message>
+    <message>
+        <source>Scroll</source>
+        <translation>Rolagem</translation>
+    </message>
+    <message>
+        <source>Mouse wheel</source>
+        <translation>Roda do mouse</translation>
+    </message>
+    <message>
+        <source>Use tap X Y or wait MS, separated by commas. X and Y are percentages.</source>
+        <translation>Use tap X Y ou wait MS, separados por vírgulas. X e Y são porcentagens.</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Aproximar</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Afastar</translation>
+    </message>
+    <message>
+        <source>Clockwise</source>
+        <translation>Horário</translation>
+    </message>
+    <message>
+        <source>Counterclockwise</source>
+        <translation>Anti-horário</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Cima</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Direita</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Baixo</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Esquerda</translation>
+    </message>
+    <message>
+        <source>Taps</source>
+        <translation>Toques</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Velocidade</translation>
+    </message>
+    <message>
+        <source>Radius %</source>
+        <translation>Raio %</translation>
+    </message>
+    <message>
+        <source>Place the fire button. The assigned key captures the mouse for aiming. Left click fires.</source>
+        <translation>Marque o botão de disparo. A tecla atribuída captura o mouse para mirar. Clique com o botão esquerdo para atirar.</translation>
+    </message>
+    <message>
+        <source>Place the camera control. Press its key to capture the mouse and look around.</source>
+        <translation>Marque o controle da câmera. Pressione a tecla para capturar o mouse e olhar ao redor.</translation>
+    </message>
+    <message>
+        <source>Hold the skill key, aim with the mouse, then release to cast.</source>
+        <translation>Segure a tecla da habilidade, mire com o mouse e solte para lançar.</translation>
+    </message>
+    <message>
+        <source>Requires the Android-x86 keyboard orientation sensor.</source>
+        <translation>Requer o sensor de orientação por teclado do Android-x86.</translation>
+    </message>
+    <message>
+        <source>Click to place. This control uses its own keys or mouse input.</source>
+        <translation>Clique para posicionar. Este controle usa teclas próprias ou o mouse.</translation>
+    </message>
+    <message>
+        <source>1 core</source>
+        <translation>1 núcleo</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>Compartilhamento</translation>
+    </message>
+    <message>
+        <source>Temporary installation</source>
+        <translation>Instalação temporária</translation>
+    </message>
+    <message>
+        <source>Apps installed in Live mode disappear when Android stops. Install Android from the manager to keep apps. Continue in Live mode?</source>
+        <translation>Os apps instalados no modo Live desaparecem ao desligar o Android. Para mantê-los, instale o Android pelo gerenciador. Continuar no modo Live?</translation>
+    </message>
+    <message>
+        <source>Choose a subfolder to share.</source>
+        <translation>Escolha uma subpasta para compartilhar.</translation>
+    </message>
+    <message>
+        <source>Choose separate folders that do not contain one another.</source>
+        <translation>Escolha pastas separadas, sem que uma esteja dentro da outra.</translation>
+    </message>
+    <message>
+        <source>Android did not report hardware Vulkan support. OpenGL uses VirGL.</source>
+        <translation>O Android não informou suporte ao Vulkan por hardware. O OpenGL usa VirGL.</translation>
+    </message>
+    <message>
+        <source>Reconnect or deselect the USB device.</source>
+        <translation>Reconecte ou desmarque o dispositivo USB.</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Câmera</translation>
+    </message>
+    <message>
+        <source>Mouse and keyboard receiver</source>
+        <translation>Receptor de mouse e teclado</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <translation>Mouse</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Teclado</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Áudio</translation>
+    </message>
+    <message>
+        <source>Printer</source>
+        <translation>Impressora</translation>
+    </message>
+    <message>
+        <source>Gamepad</source>
+        <translation>Controle de jogos</translation>
+    </message>
+    <message>
+        <source>Input device</source>
+        <translation>Dispositivo de entrada</translation>
+    </message>
+    <message>
+        <source>Shared folders require the bundled Integration APK.</source>
+        <translation>As pastas compartilhadas exigem o APK do Integration incluído no emulador.</translation>
+    </message>
+    <message>
+        <source>Devices</source>
+        <translation>Dispositivos</translation>
+    </message>
+    <message>
+        <source>Software (CPU)</source>
+        <translation>Software (CPU)</translation>
+    </message>
+    <message>
+        <source>Refresh rate</source>
+        <translation>Taxa de atualização</translation>
+    </message>
+    <message>
+        <source>Android may limit the rate. Check the FPS counter in the player.</source>
+        <translation>O Android pode limitar a taxa. Confira o contador de FPS no player.</translation>
+    </message>
+    <message>
+        <source>Venus adds Vulkan. OpenGL still uses VirGL. Software renders Android graphics on the CPU.</source>
+        <translation>O Venus adiciona suporte ao Vulkan. O OpenGL continua usando VirGL. No modo software, a CPU processa os gráficos do Android.</translation>
+    </message>
+    <message>
+        <source>USB devices</source>
+        <translation>Dispositivos USB</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Atualizar</translation>
+    </message>
+    <message>
+        <source>No USB devices found</source>
+        <translation>Nenhum dispositivo USB encontrado</translation>
+    </message>
+    <message>
+        <source>Linux loses access to selected USB devices while Android runs. A receiver may take both keyboard and mouse. Keep another input device available.</source>
+        <translation>O Linux perde o acesso aos dispositivos USB selecionados enquanto o Android estiver ligado. Um receptor pode levar o mouse e o teclado juntos. Mantenha outro dispositivo de entrada disponível.</translation>
+    </message>
+    <message>
+        <source>Shared folders</source>
+        <translation>Pastas compartilhadas</translation>
+    </message>
+    <message>
+        <source>Read only</source>
+        <translation>Somente leitura</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>Acesso completo</translation>
+    </message>
+    <message>
+        <source>Stop sharing</source>
+        <translation>Parar de compartilhar</translation>
+    </message>
+    <message>
+        <source>In Android Files, open Linux folders after installing droid4linux Integration from the sidebar. Designed for Bliss OS 16.9.7. Other builds may not work.</source>
+        <translation>Instale o droid4linux Integration pela barra lateral e abra Pastas do Linux no app Arquivos do Android. Feito para o Bliss OS 16.9.7. Pode não funcionar em outras versões.</translation>
+    </message>
+    <message>
+        <source>Full access lets Android create, change and delete files on this computer. Only share trusted folders.</source>
+        <translation>O acesso completo permite que o Android crie, altere e exclua arquivos neste computador. Compartilhe apenas pastas de confiança.</translation>
+    </message>
+    <message>
+        <source>Application settings</source>
+        <translation>Configurações do programa</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Idioma</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Aparência</translation>
+    </message>
+    <message>
+        <source>System theme</source>
+        <translation>Tema do sistema</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Escuro</translation>
+    </message>
+    <message>
+        <source>Run Android on Linux with QEMU and KVM.</source>
+        <translation>Execute o Android no Linux com QEMU e KVM.</translation>
+    </message>
+    <message>
+        <source>Press a key. Esc cancels.</source>
+        <translation>Pressione uma tecla. Esc cancela.</translation>
+    </message>
+    <message>
+        <source>Choose the end point.</source>
+        <translation>Escolha o ponto final.</translation>
+    </message>
+    <message>
+        <source>Install droid4linux Integration for Bliss OS 16.9.7. Other builds may not work.</source>
+        <translation>Instalar droid4linux Integration para Bliss OS 16.9.7. Pode não funcionar em outras versões.</translation>
+    </message>
+    <message>
+        <source>Copy folders to Android Downloads</source>
+        <translation>Copiar pastas para Downloads do Android</translation>
+    </message>
+    <message>
+        <source>Follow app orientation</source>
+        <translation>Seguir orientação do aplicativo</translation>
+    </message>
+    <message>
+        <source>Force portrait</source>
+        <translation>Forçar modo vertical</translation>
+    </message>
+    <message>
+        <source>Force landscape</source>
+        <translation>Forçar modo horizontal</translation>
+    </message>
+    <message>
+        <source>Android frame rate and refresh rate</source>
+        <translation>FPS e taxa de atualização do Android</translation>
+    </message>
+    <message>
+        <source>Mouse joystick</source>
+        <translation>Joystick de mouse</translation>
+    </message>
+    <message>
+        <source>Choose a different key for each direction.</source>
+        <translation>Escolha uma tecla diferente para cada direção.</translation>
+    </message>
+    <message>
+        <source>Show keys</source>
+        <translation>Mostrar teclas</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+    <message>
+        <source>Radius 1</source>
+        <translation>Raio 1</translation>
+    </message>
+    <message>
+        <source>Radius 2</source>
+        <translation>Raio 2</translation>
+    </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>Atraso (ms)</translation>
+    </message>
+    <message>
+        <source>Start speed</source>
+        <translation>Velocidade inicial</translation>
+    </message>
+    <message>
+        <source>Dead zone</source>
+        <translation>Zona morta</translation>
+    </message>
+    <message>
+        <source>Click the start and end points, then press a key or click the middle mouse button.</source>
+        <translation>Clique nos pontos inicial e final. Depois pressione uma tecla ou clique com o botão do meio do mouse.</translation>
+    </message>
+    <message>
+        <source>Click to place the joystick. Select a direction or speed modifier (×1, ×2), press a key and apply.</source>
+        <translation>Clique para posicionar o joystick. Selecione uma direção ou modificador de velocidade (×1, ×2), pressione uma tecla e aplique.</translation>
+    </message>
+    <message>
+        <source>Place the joystick and press a key. Use it to capture the mouse. Right Ctrl + Right Shift releases it.</source>
+        <translation>Posicione o joystick e pressione uma tecla. Use essa tecla para capturar o mouse. Ctrl direito + Shift direito solta o mouse.</translation>
+    </message>
+    <message>
+        <source>Could not authorize the device. Check Polkit and setfacl.</source>
+        <translation>Não foi possível autorizar o dispositivo. Verifique o Polkit e o setfacl.</translation>
+    </message>
+    <message>
+        <source>Allow until unplugged…</source>
+        <translation>Permitir até desconectar…</translation>
+    </message>
+    <message>
+        <source>Ask Linux to grant this user access to this USB device until it is unplugged.</source>
+        <translation>Pedir ao Linux acesso a este dispositivo USB para este usuário até o dispositivo ser desconectado.</translation>
+    </message>
+    <message>
+        <source>Expanding virtual disk…</source>
+        <translation>Expandindo disco virtual…</translation>
+    </message>
+    <message>
+        <source>Android stopped unexpectedly. See the details below.</source>
+        <translation>O Android parou inesperadamente. Confira os detalhes abaixo.</translation>
+    </message>
+    <message>
+        <source>Mouse unavailable. Reconnect it and check Linux input permissions.</source>
+        <translation>Mouse indisponível. Reconecte-o e verifique as permissões de entrada do Linux.</translation>
+    </message>
+    <message>
+        <source>Choose a larger disk up to 512 GiB.</source>
+        <translation>Escolha um tamanho maior de até 512 GiB.</translation>
+    </message>
+    <message>
+        <source>Cannot inspect the disk. Shut down Android and try again.</source>
+        <translation>Não foi possível verificar o disco. Desligue o Android e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Only standalone disks without snapshots can be expanded.</source>
+        <translation>Só é possível expandir discos independentes sem pontos salvos.</translation>
+    </message>
+    <message>
+        <source>Free space for two temporary disk copies and try again.</source>
+        <translation>Libere espaço para duas cópias temporárias do disco e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Interface size (DPI)</source>
+        <translation>Tamanho da interface (DPI)</translation>
+    </message>
+    <message>
+        <source>Mouse only</source>
+        <translation>Somente mouse</translation>
+    </message>
+    <message>
+        <source>The player routes just the pointer while focused. Right Ctrl + Right Shift releases it.</source>
+        <translation>O player controla apenas o ponteiro enquanto está em foco. Ctrl direito + Shift direito solta o mouse.</translation>
+    </message>
+    <message>
+        <source>Disk expanded to %1 GiB.</source>
+        <translation>Disco expandido para %1 GiB.</translation>
+    </message>
+    <message>
+        <source>Expand virtual disk</source>
+        <translation>Expandir disco virtual</translation>
+    </message>
+    <message>
+        <source>Current size of %1 is %2 GiB. Choose a larger size.</source>
+        <translation>O disco de %1 tem %2 GiB. Escolha um tamanho maior.</translation>
+    </message>
+    <message>
+        <source>The disk and Android filesystem will grow together. Back up important files. Expansion needs temporary space and is unavailable for disks with saved snapshots.</source>
+        <translation>O disco e o sistema de arquivos do Android serão expandidos juntos. Faça backup dos arquivos importantes. A expansão requer espaço temporário e não está disponível para discos com pontos salvos.</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>Expandir</translation>
+    </message>
+    <message>
+        <source>Expand virtual disk…</source>
+        <translation>Expandir disco virtual…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Venus requested · OpenGL via VirGL</source>
+        <translation>Venus solicitado · OpenGL via VirGL</translation>
+    </message>
+    <message>
+        <source>Android did not confirm hardware Vulkan through Venus. OpenGL is still available via VirGL. Check the Android image and graphics driver.</source>
+        <translation>O Android não confirmou o Vulkan por hardware via Venus. O OpenGL continua disponível via VirGL. Confira a imagem do Android e o driver gráfico.</translation>
+    </message>
+    <message>
+        <source>Could not prepare the temporary Android boot image. Check the runtime directory.</source>
+        <translation>Não foi possível preparar a imagem temporária de inicialização do Android. Verifique a pasta de execução.</translation>
+    </message>
+    <message>
+        <source>Venus requests Vulkan on compatible Android images. Check the log for the detected device. OpenGL still uses VirGL. Software uses the CPU.</source>
+        <translation>O Venus solicita o Vulkan em imagens compatíveis do Android. Confira o dispositivo detectado no registro. O OpenGL continua usando o VirGL. O modo por software usa a CPU.</translation>
+    </message>
+    <message>
+        <source>The NVIDIA Venus renderer is unavailable. Use VirGL or install a build with the Venus renderer.</source>
+        <translation>O renderizador Venus para NVIDIA não está disponível. Use o VirGL ou instale uma versão com o renderizador Venus.</translation>
+    </message>
+    <message>
+        <source>NVIDIA · Venus display compatibility enabled for this session.</source>
+        <translation>NVIDIA · Compatibilidade de tela do Venus ativada nesta sessão.</translation>
     </message>
 </context>
 </TS>

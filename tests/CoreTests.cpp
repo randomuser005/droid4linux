@@ -2,6 +2,10 @@
 #include "QemuLauncher.h"
 #include "QmpClient.h"
 #include "Theme.h"
+#include "SharedFiles.h"
+#include "FrameMeter.h"
+#include "VirtualDisk.h"
+#include "Venus.h"
 
 #include <QProcess>
 #include <QStandardPaths>
@@ -11,6 +15,127 @@
 class CoreTests : public QObject {
     Q_OBJECT
 private slots:
+    void frameStats()
+    {
+        QCOMPARE(FrameMeter::total(" Total frames count: 457\n Total frames count: 3\n"),457);
+        QCOMPARE(FrameMeter::total("0\t0\t0"),-1);
+        QCOMPARE(FrameMeter::rate(457,517,1000),60);
+        QCOMPARE(FrameMeter::rate(480,480,1050),0);
+        QCOMPARE(FrameMeter::rate(455,80,1000),-1);
+        QCOMPARE(FrameMeter::rate(-1,40,1000),-1);
+        QCOMPARE(FrameMeter::rate(0,216,1500),144);
+        QemuLauncher vm;
+        vm.options["refresh"]=144;
+        vm.resolution="1920x1080";
+        QVERIFY(vm.arguments().last().contains("video=1920x1080@144"));
+        vm.options["legacy"]=true;
+        QVERIFY(!vm.arguments().last().contains("video="));
+    }
+    void folderAccess()
+    {
+        QTemporaryDir dir;
+        const auto ro=dir.filePath("one/shared"), rw=dir.filePath("two/shared");
+        QVERIFY(QDir().mkpath(ro));
+        QVERIFY(QDir().mkpath(rw));
+        QFile sample(ro+"/sample");
+        QVERIFY(sample.open(QFile::WriteOnly));
+        sample.write("original");
+        sample.close();
+        QVERIFY(QFile::link(sample.fileName(),rw+"/shortcut"));
+        SharedFiles shares({QVariantMap{{"path",ro}},QVariantMap{{"path",rw},{"write",true}}});
+        auto roots=QJsonDocument::fromJson(shares.reply("list root 0 0")).array();
+        QCOMPARE(roots.size(),2);
+        QVERIFY(!roots.at(0)["write"].toBool());
+        QVERIFY(roots.at(1)["write"].toBool());
+        QCOMPARE(roots.at(1)["name"].toString(),"shared (2)");
+        const auto a=roots.at(0)["id"].toString().toLatin1(), b=roots.at(1)["id"].toString().toLatin1();
+        auto child=[](QByteArray parent,QByteArray name) {
+            return (QByteArray::fromBase64(parent,QByteArray::Base64UrlEncoding)+char(0)+name)
+                .toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals);
+        };
+        auto file=child(a,"sample");
+        QCOMPARE(shares.reply("read "+file+" 0 8"),"original");
+        for (QByteArray op: {"write","truncate","delete","rename","mkdir","create"}) {
+            QVERIFY(shares.reply(op+" "+file+" 0 YQ").isNull());
+            QVERIFY(shares.reply(op+" "+a+" 0 YQ").isNull());
+        }
+        QVERIFY(shares.reply("read "+child(b,"shortcut")+" 0 8").isNull());
+        QVERIFY(shares.reply("truncate "+child(b,"shortcut")+" 0 0").isNull());
+        QVERIFY(shares.reply("create "+child(b,"..")+" 0 YQ").isNull());
+        QVERIFY(shares.reply("delete "+b+" 0 0").isNull());
+        auto id=shares.reply("create "+b+" 0 YQ");
+        QCOMPARE(id,child(b,"a"));
+        QCOMPARE(shares.reply("write "+id+" 0 eHl6"),"ok");
+        QCOMPARE(shares.reply("read "+id+" 0 3"),"xyz");
+        QCOMPARE(shares.reply("truncate "+id+" 0 0"),"ok");
+        QCOMPARE(shares.reply("rename "+id+" 0 Yg"),child(b,"b"));
+        QCOMPARE(shares.reply("delete "+child(b,"b")+" 0 0"),"ok");
+        QCOMPARE(shares.reply("read "+file+" 0 8"),"original");
+    }
+    void deviceOptions()
+    {
+        QemuLauncher vm;
+        vm.options={{"usbs",QStringList{"1-2/1234:0001","1-3/1234:0002"}},{"software",true}};
+        const auto args=vm.arguments();
+        QCOMPARE(args.count("qemu-xhci"),1);
+        QCOMPARE(args.filter("usb-host,").size(),2);
+        QVERIFY(args.contains("sdl,gl=off"));
+        QVERIFY(args.join(" ").contains("HWACCEL=0"));
+        QVERIFY(!args.join(" ").contains("virtio-gpu-gl"));
+    }
+    void instanceHardware()
+    {
+        QTemporaryDir temp;
+        QFile iso(temp.filePath("old.iso"));
+        QVERIFY(iso.open(QIODevice::WriteOnly));
+        iso.close();
+        MachineStore store(temp.path());
+        QVariantMap profile{{"name","Portrait"},{"memory",2},{"cores",1},{"resolution","720x1280"},
+                            {"iso",iso.fileName()},{"clipboard",true},{"vram",512},{"folder",temp.path()}};
+        auto first=store.save("",profile);
+        QVERIFY(!first.isEmpty());
+        QVERIFY(store.floating(first,true));
+        QVariantMap binding{{"mode","repeat"},{"key",Qt::Key_T},{"x",.4},{"y",.5},{"amount",5},{"label","T"}};
+        QVERIFY(store.bindControl(first,binding));
+        QVERIFY(store.snapshot(first,"Initial"));
+        profile["clipboard"]=false;
+        profile["vram"]=128;
+        QVERIFY(!store.find(first)["folders"].toList().first().toMap()["write"].toBool());
+        profile.remove("folder");
+        profile["folders"]=QVariantList{};
+        profile["refresh"]=90;
+        QVERIFY(!store.save(first,profile).isEmpty());
+        profile["name"]="Second";
+        profile["arm64Compat"]=false;
+        auto second=store.save("",profile);
+        QVERIFY(!second.isEmpty());
+        QVERIFY(store.restore(first,0));
+        MachineStore saved(temp.path());
+        QCOMPARE(saved.find(first)["keys"].toList().first().toMap()["amount"].toInt(),5);
+        QVERIFY(saved.find(first)["folders"].toList().isEmpty());
+        QCOMPARE(saved.find(second)["refresh"].toInt(),90);
+        QVERIFY(saved.find(first).value("arm64Compat",true).toBool());
+        QCOMPARE(saved.find(second).value("arm64Compat",true).toBool(),false);
+        QCOMPARE(saved.find(first)["vram"].toInt(),512);
+        QVERIFY(!saved.find(first)["clipboard"].toBool());
+        QVERIFY(saved.find(first)["floating"].toBool());
+        QVERIFY(saved.find(second)["keys"].toList().isEmpty());
+        QVERIFY(!saved.find(second)["clipboard"].toBool());
+        QVERIFY(!saved.find(second)["floating"].toBool());
+        profile["cores"]=store.maxCores()+1;
+        QVERIFY(store.save(second,profile).isEmpty());
+        profile["cores"]=1;
+        profile["memory"]=store.maxMemory()+1;
+        QVERIFY(store.save(second,profile).isEmpty());
+        QemuLauncher vm;
+        vm.options={{"camera","1-3.2/0781:6150"},{"mic","sample"},{"vram",512},{"legacy",true}};
+        const auto args=vm.arguments();
+        QVERIFY(args.contains("pa,id=audio0,in.name=sample"));
+        QVERIFY(args.contains("hda-duplex,audiodev=audio0"));
+        QVERIFY(args.contains("usb-host,hostbus=1,hostport=3.2,vendorid=0x0781,productid=0x6150"));
+        QVERIFY(args.join(' ').contains("max_hostmem=512M"));
+        QVERIFY(!args.last().contains("minigbm"));
+    }
     void profiles()
     {
         QTemporaryDir temp;
@@ -86,12 +211,102 @@ private slots:
         QVERIFY(!args.contains("-cdrom"));
         QVERIFY(args.contains("-drive"));
         QVERIFY(args.last().contains("SRC=/android"));
+        vm.venus = true;
+        QFile initrd(vm.diskDir + "/initrd.img");
+        QVERIFY(initrd.open(QIODevice::ReadOnly));
+        const auto original = initrd.readAll();
+        QVERIFY(vm.prepare().isEmpty());
+        if (QCryptographicHash::hash(original, QCryptographicHash::Sha256).toHex() ==
+            "f350030b9056d550daa9ea3a96ab0d91c7115c1052699fdfe0a500f0fc27ba23") {
+            QFile overlay(vm.compatInitrd());
+            QVERIFY(overlay.open(QIODevice::ReadOnly));
+            const auto data = overlay.readAll();
+            QVERIFY(data.startsWith(original));
+            QVERIFY(data.mid((original.size()+3) & ~3, 6) == "070701");
+            QVERIFY(data.contains("scripts/9-droid4linux"));
+            QVERIFY(data.contains("TRAILER!!!"));
+            QVERIFY(data.contains("libndk_translation.so"));
+            QVERIFY(data.contains("vulkan.virtio.so"));
+            QVERIFY(vm.arguments().contains(overlay.fileName()));
+            QVERIFY(initrd.seek(0));
+            QCOMPARE(initrd.readAll(), original);
+            vm.venus = false;
+            QFile armOnly(vm.compatInitrd());
+            QVERIFY(armOnly.open(QIODevice::ReadOnly));
+            const auto armData = armOnly.readAll();
+            QVERIFY(armData.contains("libndk_translation.so"));
+            QVERIFY(!armData.contains("vulkan.virtio.so"));
+            QVERIFY(vm.arguments().contains(armOnly.fileName()));
+            vm.options["arm64Compat"] = false;
+            QVERIFY(vm.arguments().contains(initrd.fileName()));
+            vm.venus = true;
+            QVERIFY(vm.prepare().isEmpty());
+            QFile venusOnly(vm.compatInitrd());
+            QVERIFY(venusOnly.open(QIODevice::ReadOnly));
+            const auto venusData = venusOnly.readAll();
+            QVERIFY(!venusData.contains("libndk_translation.so"));
+            QVERIFY(venusData.contains("vulkan.virtio.so"));
+            QVERIFY(vm.arguments().contains(venusOnly.fileName()));
+            vm.options["legacy"] = true;
+            QVERIFY(vm.arguments().contains(initrd.fileName()));
+        }
+        auto disk=vm.diskDir+"/disk.qcow2";
+        auto reject=[](QString){};
+        QVERIFY(!VirtualDisk::expand(vm.diskDir,7,reject).isEmpty());
+        store.expandDisk(id,10);
+        QTRY_VERIFY_WITH_TIMEOUT(store.installing().isEmpty(),180000);
+        QVERIFY2(store.error().isEmpty(),qPrintable(store.error()));
+        QCOMPARE(store.find(id)["size"].toInt(),10);
+        const auto raw=temp.filePath("expanded.raw");
+        QCOMPARE(QProcess::execute("qemu-img",{"convert","-f","qcow2","-O","raw",disk,raw}),0);
+        QCOMPARE(QFileInfo(raw).size(),10LL<<30);
+        QProcess check;
+        check.start("debugfs",{"-R","stat /android/data",raw});
+        QVERIFY(check.waitForFinished());
+        QVERIFY(check.readAllStandardOutput().contains("Type: directory"));
+        check.start("dumpe2fs",{"-h",raw});
+        QVERIFY(check.waitForFinished());
+        const auto stats=QString::fromLatin1(check.readAllStandardOutput());
+        auto value=[&](const QString &name){return QRegularExpression(name+":\\s+(\\d+)").match(stats).captured(1).toLongLong();};
+        QCOMPARE(value("Block size")*value("Block count"),10LL<<30);
         QVERIFY(store.snapshot(id, "Before boot"));
+        QVERIFY(!VirtualDisk::expand(vm.diskDir,12,reject).isEmpty());
         QVERIFY(store.restore(id, 0));
         QVERIFY(store.remove(id));
         QVERIFY(!QDir(vm.diskDir).exists());
         QVERIFY(store.find(id).isEmpty());
         QVERIFY(QFile::exists(image));
+    }
+
+    void venusDetection()
+    {
+        QVERIFY(Venus::accelerated("Vulkan: Virtio-GPU Venus (NVIDIA GeForce RTX 4060 Ti)"));
+        QVERIFY(!Venus::accelerated("Vulkan: Virtio-GPU Venus (llvmpipe)"));
+        QVERIFY(!Venus::accelerated("Vulkan: SwiftShader"));
+        QVERIFY(!Venus::accelerated("Vulkan: N/A"));
+        QVERIFY(!Venus::accelerated("Vulkan-HAL: virtio"));
+        QVERIFY(!Venus::accelerated("GLES: Mesa, virgl (NVIDIA)"));
+    }
+
+    void unknownInitrd()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath("initrd.img"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.resize(8492807));
+        file.close();
+        QemuLauncher vm{"", dir.path()};
+        vm.diskDir = dir.path();
+        for (const auto *name : {"kernel", "disk.qcow2"}) {
+            QFile stub(dir.filePath(name));
+            QVERIFY(stub.open(QFile::WriteOnly));
+        }
+        vm.venus = true;
+        QVERIFY(vm.prepare().isEmpty());
+        QVERIFY(!QFile::exists(vm.compatInitrd()));
+        QVERIFY(vm.arguments().contains(file.fileName()));
+        QCOMPARE(file.size(), 8492807);
     }
 
     void liveArguments()
@@ -119,6 +334,12 @@ private slots:
         QCOMPARE(venus.at(venus.indexOf("-smp") + 1), "6");
         QVERIFY(venus.join(' ').contains("blob=on,venus=on"));
         QVERIFY(venus.join(' ').contains("VULKAN=virtio"));
+        QVERIFY(venus.join(' ').contains("edid=off"));
+        QVERIFY(venus.contains("kvm"));
+        vm.honorGuestPat = true;
+        QVERIFY(vm.arguments().contains("kvm,honor-guest-pat=on"));
+        vm.venus = false;
+        QVERIFY(vm.arguments().contains("kvm"));
     }
 
     void invalidInput()
@@ -131,7 +352,7 @@ private slots:
         QVERIFY(image.open(QIODevice::WriteOnly));
         image.write("invalid");
         image.close();
-        vm.cores = 1;
+        vm.cores = 0;
         QVERIFY(vm.prepare().contains("cores"));
         vm.cores = 2;
         vm.memoryMb = 81920;

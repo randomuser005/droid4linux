@@ -4,6 +4,7 @@
 #include "HardwareProbe.h"
 #include "QemuLauncher.h"
 #include "PlayerInput.h"
+#include "GuestLink.h"
 
 #include <QElapsedTimer>
 #include <QFutureWatcher>
@@ -18,6 +19,7 @@
 
 class VmManager : public QObject {
     Q_OBJECT
+    Q_PROPERTY(GuestLink* link READ link CONSTANT)
     Q_PROPERTY(PlayerInput* controls READ controls CONSTANT)
     Q_PROPERTY(QString report READ report NOTIFY changed)
     Q_PROPERTY(QString state READ state NOTIFY changed)
@@ -26,6 +28,7 @@ class VmManager : public QObject {
     Q_PROPERTY(bool controlled READ controlled NOTIFY changed)
     Q_PROPERTY(bool venus READ venus NOTIFY changed)
     Q_PROPERTY(QWindow* display READ display NOTIFY changed)
+    Q_PROPERTY(bool failed MEMBER failed NOTIFY changed)
     Q_PROPERTY(bool paused READ paused NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     Q_PROPERTY(qint64 started READ started NOTIFY changed)
@@ -37,7 +40,7 @@ public:
 
     QString report() const { return detected ? host.report() : QCoreApplication::translate("Emulator", "Checking your computer…"); }
     QString state() const { return label; }
-    bool available() const { return detected && host.kvm && host.qemu && host.virgl; }
+    bool available() const { return detected && host.kvm && host.qemu; }
     bool busy() const { return active; }
     bool controlled() const { return connected; }
     bool venus() const { return host.venus && host.vulkan; }
@@ -49,8 +52,10 @@ public:
     qint64 started() const { return startTime; }
     QString preview() const { return frame; }
     Q_INVOKABLE void start(const QVariantMap &settings);
+    GuestLink *link() { return &guest; }
     PlayerInput *controls() { return &controller; }
     Q_INVOKABLE void pause();
+    Q_INVOKABLE void setPlayerVisible(bool visible);
     Q_INVOKABLE void capture(bool save = false);
     Q_INVOKABLE void sendKey(int code);
     Q_INVOKABLE void tap(double x, double y);
@@ -92,7 +97,8 @@ private:
     QString output;
     QString label = QCoreApplication::translate("Emulator", "Waiting");
     bool adbUsed = false;
-    bool embed = false;
+    GuestLink guest;
+    bool hiddenPaused = false, playerHidden = false;
     bool frozen = false;
     bool android = false;
     qint64 startTime = 0;
@@ -106,5 +112,5 @@ private:
     bool detected = false;
     bool active = false;
     bool connected = false;
-    bool stopping = false;
+    bool stopping = false, failed = false;
 };

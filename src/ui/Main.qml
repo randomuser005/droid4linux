@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs as Files
+
 
 ApplicationWindow {
     id: root
@@ -25,7 +25,7 @@ ApplicationWindow {
     property bool standalone: !!temporary.id
 
     visible: !standalone && (!quickStart || !store.defaultId)
-    title: "droid4linux"
+    title: "droid4linux " + Qt.application.version
     width: Math.min(1220, Screen.desktopAvailableWidth * 0.94)
     height: Math.min(800, Screen.desktopAvailableHeight * 0.93)
     minimumWidth: 910
@@ -61,7 +61,19 @@ ApplicationWindow {
         raise()
         requestActivate()
     }
+    property string temporaryLog: ""
+    function showFailure(id,log) {
+        search.clear()
+        if (rows.some(row=>row.id===id)) {
+            pick(id)
+            page=2
+        } else {
+            temporaryLog=log
+        }
+        showManager()
+    }
     function pick(id) {
+        temporaryLog=""
         selection = id
         page = 0
     }
@@ -78,7 +90,25 @@ ApplicationWindow {
         w.raise()
         w.requestActivate()
         if (!w.session.busy)
-            w.session.start(row)
+            w.session.start(Object.assign({},row,{hostHz:Math.round(w.screen.refreshRate)||60}))
+    }
+    function shutdownSelected() {
+        if (!vm || !vm.controlled) return
+        const wasVisible=players[selection]?.visible
+        play(machine)
+        if (vm.paused) {
+            shutdownPending.target=vm
+            if (wasVisible) vm.pause()
+        } else vm.powerdown()
+    }
+    Connections {
+        id: shutdownPending
+        target: null
+        function onChanged() {
+            const vm=target
+            if (!vm || !vm.controlled) { target=null;return }
+            if (!vm.paused) { target=null;vm.powerdown() }
+        }
     }
     function removeCurrent() {
         const id = root.selection
@@ -99,7 +129,7 @@ ApplicationWindow {
             return
         const id = "live-" + Date.now()
         liveProfiles[id] = {id: id, name: path.split("/").pop() || "Android", iso: path,
-            memory: 4, cores: 4, resolution: "1280x720", venus: false, separate: false,
+            memory: Math.min(4,store.maxMemory), cores: Math.min(4,store.maxCores), resolution: "1280x720", venus: false,
             internet: true, liveOnly: true}
         play(liveProfiles[id])
     }
@@ -118,6 +148,9 @@ ApplicationWindow {
             pick(store.defaultId)
             play(machine)
         } else showManager()
+    }
+    function cpuLabel() {
+        return machine.cores===1 ? qsTranslate("Emulator","1 core") : (machine.cores || 0) + qsTranslate("Emulator", " cores")
     }
     function elapsed(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000))
@@ -152,6 +185,10 @@ ApplicationWindow {
     }
     Connections {
         target: root.store
+        function onExpanded(id) {
+            root.pick(id)
+            root.info(qsTranslate("Emulator","Disk expanded to %1 GiB.").arg(root.machine.size))
+        }
         function onInstalled(id) {
             root.pick(id)
             root.info(qsTranslate("Emulator", "Android is installed. Your apps and files will stay on this instance's disk."))
@@ -172,14 +209,42 @@ ApplicationWindow {
     Component { id: player; Player {} }
     MachineEditor {
         id: editor
+        hub: root.hub
         store: root.store
         onSaved: function(id) { search.clear(); root.pick(id) }
     }
-    Files.FileDialog {
-        id: livePicker
-        title: qsTranslate("Emulator", "Run ISO in Live mode")
-        nameFilters: ["Bliss OS (*.iso *.ISO)"]
-        onAccepted: root.startLiveFile(selectedFile)
+    PopupBox {
+        id: preferences
+        title: qsTranslate("Emulator","Application settings")
+        standardButtons: Dialog.Ok
+        contentItem: GridLayout {
+            columns: 2; rowSpacing: 14; columnSpacing: 16
+            Label { text: qsTranslate("Emulator","Language") }
+            LanguagePicker { hub: root.hub; Layout.fillWidth: true }
+            Label { text: qsTranslate("Emulator","Appearance") }
+            ComboBox {
+                Layout.fillWidth: true
+                model: [qsTranslate("Emulator","System theme"),qsTranslate("Emulator","Light"),qsTranslate("Emulator","Dark")]
+                currentIndex: ["auto","light","dark"].indexOf(theme.mode)
+                onActivated: index => theme.mode=["auto","light","dark"][index]
+            }
+        }
+    }
+    PopupBox {
+        id: about
+        standardButtons: Dialog.Ok
+        title: qsTranslate("Emulator","About droid4linux")
+        contentItem: ColumnLayout {
+            spacing: 12
+            Image { source: "qrc:/icons/icon.png"; sourceSize.width: 92; Layout.alignment: Qt.AlignHCenter }
+            Heading { text: "droid4linux " + Qt.application.version; Layout.alignment: Qt.AlignHCenter }
+            Note { text: qsTranslate("Emulator","Run Android on Linux with QEMU and KVM.") }
+            Note { text: "Qt " + qtVersion + "  ·  Linux x86-64" }
+            RowLayout {
+                ActionButton { text: "GitHub"; onClicked: Qt.openUrlExternally("https://github.com/randomuser005/droid4linux") }
+                ActionButton { text: qsTranslate("Emulator","Report a problem"); onClicked: Qt.openUrlExternally("https://github.com/randomuser005/droid4linux/issues") }
+            }
+        }
     }
     component Rule: Rectangle { implicitHeight: 1; color: root.rule; Layout.fillWidth: true }
     component Heading: Label { font.pixelSize: 16; font.weight: Font.DemiBold }
@@ -201,7 +266,7 @@ ApplicationWindow {
     }
     PopupBox {
         id: alert
-        title: "droid4linux"
+        title: "droid4linux " + Qt.application.version
         standardButtons: Dialog.Ok
         contentItem: Label { id: message; textFormat: Text.PlainText; wrapMode: Text.Wrap }
     }
@@ -225,6 +290,23 @@ ApplicationWindow {
         }
         onOpened: standardButton(Dialog.Ok).text = qsTranslate("Emulator", "Delete")
         onAccepted: root.removeCurrent()
+    }
+    PopupBox {
+        id: expansion
+        title: qsTranslate("Emulator","Expand virtual disk")
+        property string machineId
+        contentItem: ColumnLayout {
+            spacing: 12
+            Note { text: qsTranslate("Emulator","Current size of %1 is %2 GiB. Choose a larger size.").arg(root.machine.name || "").arg(root.machine.size || 0) }
+            SpinBox { id: expandedSize; Layout.fillWidth: true; editable: true; from: (root.machine.size||0)+1; to: 512 }
+            Note { text: qsTranslate("Emulator","The disk and Android filesystem will grow together. Back up important files. Expansion needs temporary space and is unavailable for disks with saved snapshots.") }
+        }
+        onOpened: {
+            machineId=root.selection
+            expandedSize.value=Math.min(512,Math.max(expandedSize.from,root.machine.size*2))
+            standardButton(Dialog.Ok).text=qsTranslate("Emulator","Expand")
+        }
+        onAccepted: if(root.editable && root.selection===machineId) root.store.expandDisk(machineId,expandedSize.value)
     }
     PopupBox {
         id: installation
@@ -252,9 +334,29 @@ ApplicationWindow {
         onAccepted: if (root.editable) root.store.restore(root.selection, index)
     }
     Menu {
+        id: instanceMenu
+        width: 254
+        MenuItem { text: root.busy ? qsTranslate("Emulator","Show screen") : root.machine.diskDir ? qsTranslate("Emulator","Start") : qsTranslate("Emulator","Start Live"); enabled: !root.preparing; onTriggered: root.play(root.machine) }
+        MenuItem { text: qsTranslate("Emulator","Edit instance…"); enabled: root.editable; onTriggered: editor.edit(root.machine) }
+        MenuItem { text: qsTranslate("Emulator","Set as default"); enabled: root.selection!==root.store.defaultId; onTriggered: root.store.setDefault(root.selection) }
+        MenuItem {
+            text: root.machine.diskDir ? qsTranslate("Emulator","Expand virtual disk…") : qsTranslate("Emulator","Install Android…")
+            enabled: root.editable && !root.store.installing && (!root.machine.diskDir || root.machine.size<512)
+            onTriggered: root.machine.diskDir ? expansion.open() : installation.open()
+        }
+        MenuItem { text: qsTranslate("Emulator","Shut down from Android"); enabled: root.busy && root.vm.controlled; onTriggered: root.shutdownSelected() }
+        MenuSeparator {}
+        MenuItem { text: qsTranslate("Emulator","Delete instance…"); enabled: root.editable; onTriggered: removePrompt.open() }
+    }
+    function chooseLive() {
+        startLiveFile(hub.pickFile(qsTranslate("Emulator","Run ISO in Live mode"),"Bliss OS (*.iso *.ISO)"))
+    }
+    Menu {
         id: settings
-        width: 240
-        MenuItem { text: qsTranslate("Emulator", "Run ISO in Live mode…"); onTriggered: livePicker.open() }
+        width: 278
+        MenuItem { text: qsTranslate("Emulator","Application settings"); onTriggered: preferences.open() }
+        MenuSeparator {}
+        MenuItem { text: qsTranslate("Emulator", "Run ISO in Live mode…"); onTriggered: root.chooseLive() }
         MenuSeparator {}
         MenuItem { text: qsTranslate("Emulator", "New instance…"); onTriggered: editor.edit({}) }
         MenuItem { text: qsTranslate("Emulator", "Edit instance…"); enabled: root.editable; onTriggered: editor.edit(root.machine) }
@@ -268,7 +370,7 @@ ApplicationWindow {
     }
     Menu {
         id: power
-        MenuItem { text: qsTranslate("Emulator", "Shut down from Android"); enabled: !!root.vm && root.vm.controlled; onTriggered: root.vm.powerdown() }
+        MenuItem { text: qsTranslate("Emulator", "Shut down from Android"); enabled: !!root.vm && root.vm.controlled; onTriggered: root.shutdownSelected() }
         MenuItem { text: qsTranslate("Emulator", "Restart"); enabled: !!root.vm && root.vm.controlled; onTriggered: root.vm.reset() }
         MenuItem { text: qsTranslate("Emulator", "Force stop…"); onTriggered: forcePrompt.open() }
     }
@@ -290,7 +392,9 @@ ApplicationWindow {
                     flat: true; text: qsTranslate("Emulator", "Help")
                     onClicked: root.info(qsTranslate("Emulator", "Create an instance or select one on the left. Start Live lets you try Android temporarily. Choose Install Android to keep apps and files. Run ISO in Live mode opens an image without creating an instance. The star marks the default instance for the system shortcut.\n\nIn the player, press Ctrl+K to map keys or F11 for full screen."))
                 }
+                ActionButton { flat: true; text: qsTranslate("Emulator","About"); onClicked: about.open() }
                 Item { Layout.fillWidth: true }
+
             }
         }
         Rule {}
@@ -305,7 +409,7 @@ ApplicationWindow {
                     text: root.busy ? (root.vm.paused ? qsTranslate("Emulator", "Resume") : qsTranslate("Emulator", "Pause")) : (root.machine.id && !root.machine.diskDir ? qsTranslate("Emulator", "Start Live") : qsTranslate("Emulator", "Start"))
                     hint: root.busy ? "" : root.machine.id && !root.machine.diskDir ? qsTranslate("Emulator", "Start Live without installing") : qsTranslate("Emulator", "Start Android")
                     enabled: root.editable || (root.busy && root.vm.controlled)
-                    onClicked: root.busy ? root.vm.pause() : root.play(root.machine)
+                    onClicked: root.busy && root.players[root.selection]?.visible ? root.vm.pause() : root.play(root.machine)
                 }
                 ActionButton { text: qsTranslate("Emulator", "Shut down  ⌄"); icon.name: "system-shutdown"; enabled: root.busy; onClicked: power.popup(this,0,height) }
                 ActionButton { text: qsTranslate("Emulator", "Show screen"); icon.name: "video-display"; enabled: root.busy; onClicked: root.play(root.machine) }
@@ -354,6 +458,13 @@ ApplicationWindow {
                             width: ListView.view.width; height: 68
                             onClicked: root.pick(modelData.id)
                             onDoubleClicked: root.play(modelData)
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: function(point) {
+                                    root.pick(row.modelData.id)
+                                    instanceMenu.popup(row,point.position.x,point.position.y)
+                                }
+                            }
                             background: Rectangle {
                                 radius: 5; border.color: row.selected ? theme.selectionBorder : "transparent"
                                 color: row.selected ? theme.selection : row.hovered ? theme.rowHover : "transparent"
@@ -367,7 +478,7 @@ ApplicationWindow {
                                     Label { text: row.modelData.name; elide: Text.ElideRight; Layout.fillWidth: true; font.pixelSize: 15; font.bold: row.selected }
                                     Label {
                                         font.pixelSize: 13; color: row.session.busy ? theme.positiveText : root.subtle
-                                        text: "●  " + (row.session.busy ? (row.session.paused ? qsTranslate("Emulator", "Paused") : row.session.ready ? qsTranslate("Emulator", "Running") : qsTranslate("Emulator", "Starting")) : root.store.installing === row.modelData.id ? qsTranslate("Emulator", "Installing") : qsTranslate("Emulator", "Powered off"))
+                                        text: "●  " + (row.session.busy ? (row.session.paused ? qsTranslate("Emulator", "Paused") : row.session.ready ? qsTranslate("Emulator", "Running") : qsTranslate("Emulator", "Starting")) : root.store.installing === row.modelData.id ? root.store.progress : qsTranslate("Emulator", "Powered off"))
                                     }
                                 }
                                 Label { text: "★"; font.pixelSize: 19; color: root.blue; visible: root.store.defaultId === row.modelData.id }
@@ -378,7 +489,20 @@ ApplicationWindow {
                 }
             }
             Rectangle { implicitWidth: 1; Layout.fillHeight: true; color: root.rule }
+            ColumnLayout {
+                visible: !!root.temporaryLog
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 18
+                RowLayout {
+                    Heading { text: qsTranslate("Emulator","Log") + " · " + qsTranslate("Emulator","Live mode (temporary)"); Layout.fillWidth: true }
+                    ActionButton { text: qsTranslate("Emulator","Close"); onClicked: root.temporaryLog="" }
+                }
+                ScrollView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    TextArea { readOnly: true; text: root.temporaryLog; selectByMouse: true; wrapMode: TextEdit.Wrap; font.family: "monospace"; onTextChanged: cursorPosition=length }
+                }
+            }
             Item {
+                visible: !root.temporaryLog
                 Layout.fillWidth: true; Layout.fillHeight: true
                 ColumnLayout {
                     visible: !root.machine.id; anchors.centerIn: parent; spacing: 15
@@ -388,7 +512,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter; spacing: 10
                         ActionButton { primary: true; text: qsTranslate("Emulator", "New instance"); icon.name: "list-add"; onClicked: editor.edit({}) }
-                        ActionButton { text: qsTranslate("Emulator", "Run ISO in Live mode"); icon.name: "media-playback-start"; hint: qsTranslate("Emulator", "Try a Bliss OS ISO without installing"); onClicked: livePicker.open() }
+                        ActionButton { text: qsTranslate("Emulator", "Run ISO in Live mode"); icon.name: "media-playback-start"; hint: qsTranslate("Emulator", "Try a Bliss OS ISO without installing"); onClicked: root.chooseLive() }
                     }
                 }
                 ColumnLayout {
@@ -404,7 +528,7 @@ ApplicationWindow {
                         }
                         Label {
                             padding: 8; font.weight: Font.DemiBold
-                            text: "●  " + (root.preparing ? qsTranslate("Emulator", "Installing") : !root.busy ? qsTranslate("Emulator", "Powered off") : root.vm.paused ? qsTranslate("Emulator", "Paused") : root.vm.state)
+                            text: "●  " + (root.preparing ? root.store.progress : !root.busy ? qsTranslate("Emulator", "Powered off") : root.vm.paused ? qsTranslate("Emulator", "Paused") : root.vm.state)
                             color: root.busy ? theme.positiveText : root.subtle
                             background: Rectangle { color: root.busy ? theme.positiveBg : theme.badge; radius: 5 }
                         }
@@ -493,7 +617,7 @@ ApplicationWindow {
                                     anchors.fill: parent; anchors.margins: 14; spacing: 4
                                     Heading { text: "Hardware"; Layout.bottomMargin: 10 }
                                     Repeater {
-                                        model: [[qsTranslate("Emulator", "Processor"), (root.machine.cores || 0) + qsTranslate("Emulator", " cores"), "cpu"],
+                                        model: [[qsTranslate("Emulator", "Processor"), root.cpuLabel(), "cpu"],
                                                 [qsTranslate("Emulator", "Memory"), (root.machine.memory || 0) + " GiB", "memory"],
                                                 [qsTranslate("Emulator", "Storage"), root.machine.size ? root.machine.size + qsTranslate("Emulator", " GiB · virtual disk") : qsTranslate("Emulator", "Temporary (Live)"), "drive-harddisk"],
                                                 [qsTranslate("Emulator", "Network"), root.machine.internet ? qsTranslate("Emulator", "Internet enabled") : qsTranslate("Emulator", "Offline"), "network-wired"]]
@@ -521,8 +645,8 @@ ApplicationWindow {
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 20; spacing: 12
                                 Heading { text: qsTranslate("Emulator", "Android resources") }
-                                Label { text: (root.machine.cores || "") + qsTranslate("Emulator", " cores   ·   ") + (root.machine.memory || "") + qsTranslate("Emulator", " GiB of memory   ·   ") + (root.machine.resolution || "") }
-                                Label { text: (root.machine.venus ? qsTranslate("Emulator", "Experimental graphics") : qsTranslate("Emulator", "Standard graphics")) + (root.machine.internet ? qsTranslate("Emulator", "   ·   Internet enabled") : qsTranslate("Emulator", "   ·   Restricted network")) }
+                                Label { text: root.cpuLabel() + "   ·   " + (root.machine.memory || "") + qsTranslate("Emulator", " GiB of memory   ·   ") + (root.machine.resolution || "") }
+                                Label { text: (root.machine.software ? qsTranslate("Emulator","Software (CPU)") : root.machine.venus ? "Venus (Vulkan) + VirGL (OpenGL)" : "VirGL") + (root.machine.internet ? qsTranslate("Emulator", "   ·   Internet enabled") : qsTranslate("Emulator", "   ·   Restricted network")) }
                                 Note { text: root.machine.diskDir ? qsTranslate("Emulator", "Virtual disk of ") + root.machine.size + qsTranslate("Emulator", " GiB. Apps and files are saved.") : qsTranslate("Emulator", "This instance uses a temporary image. Start Live to try it or install Android on a virtual disk to keep your apps.") }
                                 RowLayout {
                                     ActionButton {
@@ -530,7 +654,12 @@ ApplicationWindow {
                                         icon.name: "media-playback-start"; primary: true; enabled: root.editable
                                         onClicked: root.play(root.machine)
                                     }
-                                    ActionButton { text: qsTranslate("Emulator", "Install Android…"); icon.name: "drive-harddisk"; visible: !root.machine.diskDir; enabled: root.editable; onClicked: installation.open() }
+                                    ActionButton {
+                                        text: root.machine.diskDir ? qsTranslate("Emulator","Expand virtual disk…") : qsTranslate("Emulator","Install Android…")
+                                        icon.name: "drive-harddisk"
+                                        enabled: root.editable && !root.store.installing && (!root.machine.diskDir || root.machine.size<512)
+                                        onClicked: root.machine.diskDir ? expansion.open() : installation.open()
+                                    }
                                     ActionButton { text: qsTranslate("Emulator", "Edit hardware…"); icon.name: "configure"; enabled: root.editable; onClicked: editor.edit(root.machine) }
                                 }
                                 Note { visible: root.busy; text: qsTranslate("Emulator", "Shut down the instance before changing its hardware.") }
